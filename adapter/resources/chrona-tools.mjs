@@ -155,7 +155,7 @@ async function chrona_tools_default(pi) {
     onMessage(raw) {
       const message = raw;
       if (message.tools) {
-        definitions.resolve(message.tools);
+        definitions.resolve({ tools: message.tools, deferred: message.deferred });
         return;
       }
       const request = message.id && pending.get(message.id);
@@ -172,21 +172,31 @@ async function chrona_tools_default(pi) {
   } catch (error) {
     definitions.reject(error);
   }
-  for (const tool of await definitions.promise) {
+  const { tools, deferred } = await definitions.promise;
+  const directNames = deferred ? tools.filter((tool) => tool.direct).map((tool) => tool.name) : [];
+  if (directNames.length)
+    pi.on("session_start", () => {
+      const active = new Set(pi.getActiveTools());
+      const missing = directNames.filter((name) => !active.has(name));
+      if (missing.length)
+        pi.setActiveTools([...active, ...missing]);
+    });
+  for (const { namespace, direct, ...tool } of tools) {
     const properties = tool.parameters.properties;
-    const hasTimeout = Object.hasOwn(properties ?? {}, "timeoutSeconds");
+    const addTimeout = tool.parameters.type === "object" && !tool.parameters.anyOf && !tool.parameters.oneOf && !tool.parameters.allOf && !Object.hasOwn(properties ?? {}, "timeoutSeconds");
     pi.registerTool({
       ...tool,
       label: tool.name,
-      parameters: hasTimeout ? tool.parameters : { ...tool.parameters, properties: {
+      ...deferred ? { exposure: direct ? "direct" : "deferred", namespace } : {},
+      parameters: addTimeout ? { ...tool.parameters, properties: {
         ...properties,
         timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Maximum wait in seconds (default 60)" }
-      } },
+      } } : tool.parameters,
       async execute(key, params, signal) {
         const args = { ...params ?? {} };
         const requested = args.timeoutSeconds;
-        const timeoutSeconds = !hasTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0 ? Math.min(requested, 600) : undefined;
-        if (!hasTimeout)
+        const timeoutSeconds = addTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0 ? Math.min(requested, 600) : undefined;
+        if (addTimeout)
           delete args.timeoutSeconds;
         const id = randomUUID(), request = Promise.withResolvers();
         const stop = AbortSignal.any([AbortSignal.timeout((timeoutSeconds ?? 60) * 1000 + 5000), ...signal ? [signal] : []]);

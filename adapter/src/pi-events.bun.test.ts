@@ -28,7 +28,7 @@ process.stdin.on('data',chunk=>{buffer+=chunk;let n;while((n=buffer.indexOf('\\n
     seen.push(value); requested(); return new Promise<ProviderAnswer>(resolve => { answer = resolve; signal.addEventListener('abort', () => resolve({ decision: 'cancel' }), { once: true }); });
   } };
   const input: ProviderRunInput = { runId: "fixture", token: "known-fixture-token", lane: "foreground", cwd, sessionDir: join(cwd, "sessions"), sessionId: null, systemPrompt: "Fixture instructions", resources: "configured", prompt: "Fixture only", deadline: new Date(Date.now() + 3000), events };
-  const provider = createPiProvider({ command, agentDir: profile, chronaExtension: bridge, agentUrl: "http://127.0.0.1:1234/api/steward-agent" });
+  const provider = createPiProvider({ command, expectedVersion: "0.85.0", agentDir: profile, chronaExtension: bridge, agentUrl: "http://127.0.0.1:1234/api/steward-agent" });
   return { cwd, input, provider, seen, question, answer: (value: ProviderAnswer) => answer(value) };
 }
 for (const [method, answer, expected] of [

@@ -7,6 +7,7 @@ import { toolSchemas } from "./schema";
 export function parameters(raw: unknown): Record<string, unknown> {
   const schema = raw as Record<string, unknown>;
   if (Array.isArray(schema.anyOf)) return { anyOf: schema.anyOf.map(parameters) };
+  if (Array.isArray(schema.type)) return { anyOf: schema.type.map(type => parameters({ ...schema, type })) };
   if (schema.type === "object") return { type: "object", properties: Object.fromEntries(Object.entries(schema.properties ?? {}).map(([key, child]) => [key, parameters(child)])), required: schema.required ?? [], additionalProperties: !!schema.additionalProperties };
   if (schema.type === "array") return { type: "array", items: parameters(schema.items) };
   if (["string", "integer", "number", "boolean", "null"].includes(String(schema.type))) return { type: schema.type === "integer" ? "number" : schema.type, ...(schema.enum ? { enum: schema.enum } : {}) };

@@ -58,13 +58,9 @@
             "type": "boolean"
           },
           "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -185,6 +181,25 @@
                 },
                 "reference": {
                   "type": "string"
+                },
+                "direct": {
+                  "type": "boolean"
+                },
+                "namespace": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "description"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -313,23 +328,15 @@
                     ]
                   },
                   "sessionId": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "error": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   }
                 },
@@ -894,13 +901,9 @@
                 ]
               },
               "model": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "string",
+                  "null"
                 ]
               },
               "modelSource": {
@@ -1002,7 +1005,9 @@
           "items",
           "options",
           "warnings",
-          "limited"
+          "limited",
+          "executable",
+          "catalog"
         ],
         "properties": {
           "profile": {
@@ -1072,6 +1077,21 @@
           },
           "limited": {
             "type": "boolean"
+          },
+          "executable": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "unavailable",
+              "ready"
+            ]
+          },
+          "catalog": {
+            "type": "string",
+            "enum": [
+              "live",
+              "fallback"
+            ]
           }
         },
         "additionalProperties": false

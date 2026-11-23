@@ -6,15 +6,21 @@ import type { z } from "zod";
 type Request = z.infer<typeof runtimeToolCallSchema>;
 type Definitions = Omit<NonNullable<RuntimeStart["tools"]>[number], "reference">[];
 type ToolResult = { content: { type: "text"; text: string }[]; details: undefined };
-type BridgeApi = { registerTool(tool: Definitions[number] & {
-  label: string;
-  execute(id: string, params: unknown, signal?: AbortSignal): Promise<ToolResult>;
-}): void };
+type BridgeApi = {
+  on(event: "session_start", handler: () => void): void;
+  getActiveTools(): string[];
+  setActiveTools(names: string[]): void;
+  registerTool(tool: Definitions[number] & {
+    label: string;
+    exposure?: "direct" | "deferred";
+    execute(id: string, params: unknown, signal?: AbortSignal): Promise<ToolResult>;
+  }): void;
+};
 
 export default async function (pi: BridgeApi) {
   const endpoint = process.env.CHRONA_TOOL_CHANNEL, token = process.env.CHRONA_TOOL_CHANNEL_TOKEN;
   if (!endpoint || !token) return;
-  const definitions = Promise.withResolvers<Definitions>();
+  const definitions = Promise.withResolvers<{ tools: Definitions; deferred?: boolean }>();
   const pending = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
   const connection = connectLoopbackChannel({ endpoint, token,
     onDisconnect(error) {
@@ -22,8 +28,8 @@ export default async function (pi: BridgeApi) {
       for (const request of pending.values()) request.reject(error);
     },
     onMessage(raw) {
-      const message = raw as { tools?: Definitions; id?: string; output?: unknown; error?: string };
-      if (message.tools) { definitions.resolve(message.tools); return; }
+      const message = raw as { tools?: Definitions; deferred?: boolean; id?: string; output?: unknown; error?: string };
+      if (message.tools) { definitions.resolve({ tools: message.tools, deferred: message.deferred }); return; }
       const request = message.id && pending.get(message.id);
       if (!request) return;
       if (message.error) request.reject(new Error(message.error.replaceAll(token, "[redacted]")));
@@ -32,18 +38,26 @@ export default async function (pi: BridgeApi) {
   });
   try { await connection.ready; }
   catch (error) { definitions.reject(error); }
-  for (const tool of await definitions.promise) {
+  const { tools, deferred } = await definitions.promise;
+  const directNames = deferred ? tools.filter(tool => tool.direct).map(tool => tool.name) : [];
+  if (directNames.length) pi.on("session_start", () => {
+    const active = new Set(pi.getActiveTools());
+    const missing = directNames.filter(name => !active.has(name));
+    if (missing.length) pi.setActiveTools([...active, ...missing]);
+  });
+  for (const { namespace, direct, ...tool } of tools) {
     const properties = tool.parameters.properties as Record<string, unknown> | undefined;
-    const hasTimeout = Object.hasOwn(properties ?? {}, "timeoutSeconds");
-    pi.registerTool({ ...tool, label: tool.name,
-      parameters: hasTimeout ? tool.parameters : { ...tool.parameters, properties: { ...properties,
-        timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Maximum wait in seconds (default 60)" } } },
+    const addTimeout = tool.parameters.type === "object" && !tool.parameters.anyOf && !tool.parameters.oneOf &&
+      !tool.parameters.allOf && !Object.hasOwn(properties ?? {}, "timeoutSeconds");
+    pi.registerTool({ ...tool, label: tool.name, ...(deferred ? { exposure: direct ? "direct" : "deferred", namespace } : {}),
+      parameters: addTimeout ? { ...tool.parameters, properties: { ...properties,
+        timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Maximum wait in seconds (default 60)" } } } : tool.parameters,
       async execute(key, params, signal) {
         const args = { ...(params ?? {}) as Request["args"] };
         const requested = args.timeoutSeconds;
-        const timeoutSeconds = !hasTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0
+        const timeoutSeconds = addTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0
           ? Math.min(requested, 600) : undefined;
-        if (!hasTimeout) delete args.timeoutSeconds;
+        if (addTimeout) delete args.timeoutSeconds;
         const id = randomUUID(), request = Promise.withResolvers<unknown>();
         const stop = AbortSignal.any([AbortSignal.timeout((timeoutSeconds ?? 60) * 1000 + 5000), ...(signal ? [signal] : [])]);
         const abort = () => request.reject(new Error("Tool wait ended. Check the original receipt before retrying an operation with effects."));

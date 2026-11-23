@@ -11,7 +11,7 @@ test("Pi loads without a kernel HTTP URL", async () => {
   try {
     delete process.env.CHRONA_KERNEL_URL;
     const options = await readPiHostConfiguration(data);
-    expect(options.command).toBe("");
+    expect(options.command).toBe(Bun.which("pi") ?? "");
     expect(options.agentUrl).toBeUndefined();
     expect(() => createPiProvider(options)).not.toThrow();
   } finally {

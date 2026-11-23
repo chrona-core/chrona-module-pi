@@ -1,4 +1,4 @@
-import { listPiModels } from "@chrona/pi";
+import { inspectPiLaunch, listPiModels, piLaunchConfig } from "@chrona/pi";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, realpath, stat } from "node:fs/promises";
@@ -37,6 +37,7 @@ export const modelsOutput = z.object({
   items: z.array(z.object({ id: modelSchema, label: z.string(), source: z.enum(["models.json", "settings.json", "pi"]) }).strict()),
   options: z.array(z.object({ value: z.string(), label: z.string() }).strict()),
   warnings: z.array(z.string()), limited: z.boolean(),
+  executable: z.enum(["missing", "unavailable", "ready"]), catalog: z.enum(["live", "fallback"]),
 }).strict();
 export type Configuration = z.infer<typeof configurationSchema>;
 export type ConfigurationView = z.infer<typeof configureOutput>;
@@ -125,9 +126,12 @@ async function discoverModels(effective: z.infer<typeof effectiveSchema>, option
     seen.add(parsed.data); items.push({ id: parsed.data, label: parsed.data, source });
   };
   let liveCatalog = false;
-  if (options.command) {
+  const selected = { ...options, agentDir: effective.profile };
+  const launchError = options.command ? await inspectPiLaunch(piLaunchConfig(selected), true) : null;
+  if (launchError) warnings.push(launchError);
+  if (options.command && !launchError) {
     try {
-      for (const model of await listPiModels({ ...options, agentDir: effective.profile })) add(model, "pi");
+      for (const model of await listPiModels(selected)) add(model, "pi");
       liveCatalog = true;
     } catch (error) {
       console.error(JSON.stringify({ component: "pi", event: "models_list_failed", error: error instanceof Error ? error.message : String(error) }));
@@ -151,7 +155,9 @@ async function discoverModels(effective: z.infer<typeof effectiveSchema>, option
   items.sort((a, b) => a.id.localeCompare(b.id));
   return { profile: effective.profile, profileSource: effective.profileSource, items,
     options: [{ value: "", label: "继承所选 Pi 配置" }, ...items.map(item => ({ value: item.id, label: item.label }))],
-    warnings: [...new Set(warnings)], limited };
+    warnings: [...new Set(warnings)], limited,
+    executable: !options.command ? "missing" as const : launchError ? "unavailable" as const : "ready" as const,
+    catalog: liveCatalog ? "live" as const : "fallback" as const };
 }
 
 /**

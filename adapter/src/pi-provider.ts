@@ -368,7 +368,7 @@ class PiRun {
       if (invalid) { this.stop("unavailable", invalid); return; }
       if (profileOverlaps(config.agentDir, resolve(this.input.cwd))) { this.stop("unavailable", "Pi profile must be separate from the working directory"); return; }
       if (this.input.resources === "configured" || this.input.content?.length) prepareContent(this.input);
-      if (this.input.tools?.length) await this.openToolChannel();
+      if (this.input.tools?.length) await this.openToolChannel(config);
       if (this.inactive()) return;
       this.child = this.spawn(config);
       this.listen(this.child);
@@ -380,7 +380,7 @@ class PiRun {
       this.stop("unavailable", "Could not start Pi");
     }
   }
-  private async openToolChannel() {
+  private async openToolChannel(config: PiLaunchConfig) {
     const { tools, callTool } = this.input;
     if (new Set(tools?.map(tool => tool.name)).size !== tools?.length) throw new Error("Pi Run tool names collide");
     if (!callTool) throw new Error("Pi Run tool callback is missing");
@@ -397,7 +397,7 @@ class PiRun {
     if (this.inactive()) { await channel.close(); return; }
     this.toolChannel = channel;
     this.secrets.push(channel.token);
-    void channel.ready.then(() => channel.send({ tools: tools?.map(({ reference: _reference, ...definition }) => definition) })).catch(error => {
+    void channel.ready.then(() => channel.send({ deferred: config.version !== "0.85.0", tools: tools?.map(({ reference: _reference, ...definition }) => definition) })).catch(error => {
       if (!this.inactive()) this.stop("failed", error instanceof Error ? error.message : "Pi tool channel closed");
     });
   }

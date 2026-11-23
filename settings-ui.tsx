@@ -15,9 +15,15 @@ type Policy = {
     warnings: string[];
   };
 };
+type Models = {
+  options: { value: string; label: string }[];
+  executable: "missing" | "unavailable" | "ready";
+  catalog: "live" | "fallback";
+  warnings: string[];
+};
 function usePage(host: PageHost) {
   const [policy, setPolicy] = React.useState<Policy>(),
-    [models, setModels] = React.useState<{ value: string; label: string }[]>([]),
+    [models, setModels] = React.useState<Models>(),
     [pending, setPending] = React.useState(false),
     [error, setError] = React.useState(""),
     [note, setNote] = React.useState("");
@@ -31,8 +37,8 @@ function usePage(host: PageHost) {
       });
   const refresh = () =>
     host
-      .call<{ options: { value: string; label: string }[] }>("models")
-      .then((value) => setModels(value.options))
+      .call<Models>("models")
+      .then(setModels)
       .catch((error) => {
         console.error(JSON.stringify({ component: "pi", event: "models_read_failed", error: String(error) }));
         setError(`本地模型列表读取失败：${String(error)}`);
@@ -65,6 +71,7 @@ function usePage(host: PageHost) {
         await host.call<Policy>("configure", clear ? { clear: true, view: true } : { form: policy!.form, view: true }),
       );
       setNote("Pi 设置已保存。新建会话将使用新设置，已有和排队中的会话保留原设置。");
+      await refresh();
     } catch (error) {
       console.error(JSON.stringify({ component: "pi", event: "settings_save_failed", error: String(error) }));
       setError(String(error));
@@ -93,21 +100,28 @@ function Page({ host }: { host: PageHost }) {
         <p role="alert">Pi 设置暂时不可用，请检查配置目录、读取权限和所有者权限。</p>
       ) : (
         <ui.Card title="Pi 配置">
+          <h3>本机检查</h3>
+          {!models ? <p role="status">正在检查 Pi 和模型……</p> : <ul>
+            <li>{models.executable === "missing" ? "找不到 Pi。请安装 Pi 后，重新启动 Chrona。" :
+              models.executable === "ready" ? "Pi 启动检查通过。" : "Pi 启动检查失败。请在运行 Chrona 的终端检查 Pi 版本和配置。"}</li>
+            <li>{effective!.profileStatus === "available" ? "配置目录可读。" :
+              "配置目录不可用。请先在终端运行 Pi 完成初始化，或在下方选择已有配置目录。"}</li>
+            <li>{models.catalog !== "live" ? "尚未确认模型可用。" : models.options.length <= 1 ?
+              "Pi 没有报告可用模型。请在 Pi 中运行 /login 或按所选模型提供方的说明完成认证，再刷新。" :
+              `Pi 报告 ${models.options.length - 1} 个可用模型。可在下方选择。`}</li>
+            {models.catalog === "live" && effective!.model && !models.options.some(option =>
+              option.value === effective!.model || option.value.split("/").at(-1) === effective!.model) ?
+              <li>当前模型不在 Pi 的可用列表中，请重新选择。</li> : null}
+          </ul>}
           <p>当前目录：{effective!.profile}</p>
-          <p className="muted">
-            目录来源：{effective!.profileSource}；状态：{effective!.profileStatus}
-          </p>
-          <p className="muted">
-            configuration 表示应用选择；host.agentDir 表示宿主指定；env.PI_CODING_AGENT_DIR
-            表示服务环境；default.HOME/.pi/agent 表示服务用户默认目录。
-          </p>
           <p>
             当前模型：{effective!.model}（来源：{effective!.modelSource}）
           </p>
           <p>
             当前思考强度：{effective!.thinking}（来源：{effective!.thinkingSource}）
           </p>
-          <p className="muted">{effective!.warnings.join("；")}</p>
+          {(models?.warnings.length || effective!.warnings.length) ?
+            <p className="muted">{(models?.warnings ?? effective!.warnings).join("；")}</p> : null}
           <ui.Input
             label="配置目录（规范绝对路径）"
             name="profile"
@@ -127,14 +141,14 @@ function Page({ host }: { host: PageHost }) {
             label="从当前已保存目录选择模型"
             name="local-model"
             value={form.model}
-            options={models}
+            options={models?.options ?? []}
             disabled={pending}
             onChange={(event) => change("model", event.target.value)}
           />
           <ui.Button onClick={() => void refresh()} disabled={pending}>
-            刷新本地模型列表
+            重新检查 Pi 和模型
           </ui.Button>
-          <p className="muted">模型列表仅从已保存目录读取 ID，不访问账号或联网验证。更换目录后请先保存，再刷新列表。</p>
+          <p className="muted">如需验证模型连接，保存后可前往对话，手动发送一条消息。</p>
           <ui.Select
             label="思考强度"
             name="thinking"

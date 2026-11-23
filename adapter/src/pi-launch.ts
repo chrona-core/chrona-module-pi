@@ -39,7 +39,7 @@ export function piLaunchConfig(options: PiProviderOptions): PiLaunchConfig {
   const agentDirSource = options.agentDir !== undefined ? "option" : inherited ? "environment" : "default";
   const agentDir = options.agentDir ?? inherited ?? join(process.env.HOME || homedir(), ".pi", "agent");
   const selected = readPiResources(options.resourcesFile, agentDir, options.workspaceRoot);
-  return { options, command: options.command ?? "", agentDir, agentDirSource, version: options.expectedVersion ?? "0.85.0", resources: selected.resources, resourceError: selected.error,
+  return { options, command: options.command ?? "", agentDir, agentDirSource, version: options.expectedVersion ?? "1.5.2", resources: selected.resources, resourceError: selected.error,
     extension: resolve(options.chronaExtension), web: options.webExtension ? resolve(options.webExtension) : null,
     browserExtension: options.browserExtension ? resolve(options.browserExtension) : null };
 }
@@ -66,7 +66,7 @@ function configurationError(config: PiLaunchConfig): string | null {
   return extensions.find(([path]) => path && !existsSync(path))?.[1] ?? null;
 }
 /** Pi-owned environment transported by the host, including the user's selected profile. */
-export const PI_MODEL_ENVIRONMENT_KEYS = ["PI_CODING_AGENT_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"] as const;
+export const PI_MODEL_ENVIRONMENT_KEYS = ["PI_CODING_AGENT_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "KRILL_API_KEY", "DEEPSEEK_API_KEY"] as const;
 /** Chrona/QQ/database secrets are not inherited. Pi's own model credentials remain its responsibility. */
 export function piEnvironment(config: PiLaunchConfig): NodeJS.ProcessEnv {
   const allowed = ["HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", ...PI_MODEL_ENVIRONMENT_KEYS];
@@ -167,16 +167,21 @@ function additionalExtensions(config: PiLaunchConfig, input: ProviderRunInput, b
   if (config.web) extensions.add(config.web);
   if (browser && config.browserExtension) extensions.add(config.browserExtension);
   for (const extension of config.resources.extensions) extensions.add(extension);
-  if (input.searchTools) extensions.add("builtin:tool-search");
+  if (input.searchTools || (modernPi(config.version) && input.tools?.some(tool => !tool.direct))) extensions.add("builtin:tool-search");
   return extensions;
 }
 /** `browser`: the executable this run's browser tool uses (v2-12), or null for no browser tool. */
 export function piArguments(config: PiLaunchConfig, input: ProviderRunInput, prompt: string, browser: string | null = null) {
   if (config.options.executionMode === "required-isolation") throw new Error(isolationError);
   const args = ["--mode", "rpc", "--session-dir", resolve(input.sessionDir), "--session-id", input.sessionId ?? randomUUID()];
-  // Keep ambient tools active; a CLI --tools list would exclude user/native tools.
   for (const extension of additionalExtensions(config, input, browser)) args.push("-e", extension);
   for (const skill of config.resources.skills) args.push("--skill", skill);
+  if (modernPi(config.version) && input.tools?.some(tool => !tool.direct)) {
+    args.push("--tools", "+tool_search");
+    const groups = new Map(input.tools.flatMap(({ namespace, direct }) => namespace && !direct ? [[namespace.name, namespace.description] as const] : []));
+    const lines = [...groups].map(([name, description]) => `- ${name}: ${description.replace(/\s+/g, " ").trim().slice(0, 240)}`);
+    prompt += `\n\nChrona tools are loaded on demand. Use tool_search with the module group and the operation you need.\n${lines.join("\n")}`;
+  }
   args.push("--append-system-prompt", prompt);
   const model = input.model ?? config.options.model;
   if (model) args.push("--model", model);

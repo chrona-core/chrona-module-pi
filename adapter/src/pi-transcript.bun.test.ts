@@ -125,7 +125,7 @@ test("Pi measures serialized UTF-8 bytes including escapes and fits complete ite
     expect(oversized.items).toEqual([]); expect(oversized.gaps).toMatchObject([{ reason: "item_too_large", item: 0 }]);
     const tail = await piTranscript({ sessionDir, limit: 1 });
     expect(tail).toHaveLength(1);
-    expect(tail[0]).toMatchObject({ at: "", kind: "text", text: expect.stringContaining("[Pi transcript gap] 1 inspected items omitted") });
+    expect(tail[0]).toMatchObject({ id: "pi:transcript-tail-truncated", at: "", kind: "text", text: expect.stringContaining("[Pi transcript gap] 1 inspected items omitted") });
     expect(moduleEventReplySchema.safeParse({ id: "gap-tail", result: { result: tail } }).success).toBe(true);
   } finally { await rm(sessionDir, { recursive: true, force: true }); }
 });

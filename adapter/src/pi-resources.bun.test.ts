@@ -92,7 +92,32 @@ for (const resources of ["configured", "minimal"] as const) test(`${resources} a
   expect(piArguments(config, run, "Fixture", browser)).toContain(browserExtension);
   expect(piArguments({ ...config, browserExtension: null }, run, "Fixture", browser)).not.toContain(browserExtension);
 });
-test("tool search is added only when requested and explicit extensions are deduplicated", async () => {
+test("Chrona tools enable native search and advertise each module group once", async () => {
+  const f = await fixture();
+  const config = piLaunchConfig({ command: "/fake-pi", agentDir: f.profile, chronaExtension: f.extension, agentUrl: "" });
+  const namespace = { name: "module_author", description: "Build and deliver applications" };
+  const tools = ["m_author_prepare", "m_author_submit"].map(name => ({ name, description: name, namespace, parameters: {}, reference: crypto.randomUUID() }));
+  const args = piArguments(config, { ...input(f.workspace, "minimal"), tools }, "Fixture");
+  expect(args).toContain("builtin:tool-search");
+  expect(args.slice(args.indexOf("--tools"), args.indexOf("--tools") + 2)).toEqual(["--tools", "+tool_search"]);
+  const prompt = args[args.indexOf("--append-system-prompt") + 1]!;
+  expect(prompt).toContain("- module_author: Build and deliver applications");
+  expect(prompt.match(/module_author/g)).toHaveLength(1);
+  expect(prompt).not.toContain("m_author_submit");
+  const directTool = { ...tools[0]!, direct: true, namespace: { name: "module_mind", description: "Submit a verdict" } };
+  const mixed = piArguments(config, { ...input(f.workspace, "minimal"), tools: [directTool, tools[1]!] }, "Fixture");
+  expect(mixed[mixed.indexOf("--append-system-prompt") + 1]).not.toContain("module_mind");
+  const directOnly = piArguments(config, { ...input(f.workspace, "minimal"), tools: [directTool] }, "Fixture");
+  expect(directOnly).not.toContain("builtin:tool-search");
+  expect(directOnly).not.toContain("--tools");
+  expect(directOnly[directOnly.indexOf("--append-system-prompt") + 1]).toBe("Fixture");
+  const legacy = piArguments({ ...config, version: "0.85.0" }, { ...input(f.workspace, "minimal"), tools }, "Fixture");
+  expect(legacy).not.toContain("builtin:tool-search");
+  expect(legacy).not.toContain("--tools");
+  expect(legacy[legacy.indexOf("--append-system-prompt") + 1]).toBe("Fixture");
+});
+
+test("explicit search extensions are deduplicated",  async () => {
   const f = await fixture();
   await writeFile(f.file, JSON.stringify({ extensions: [f.extension, "builtin:tool-search", "builtin:tool-search"] }));
   const config = piLaunchConfig({ command: "/fake-pi", agentDir: f.profile, expectedVersion: "1.3.9", chronaExtension: f.extension, resourcesFile: f.file, agentUrl: "" });

@@ -21,8 +21,9 @@ export async function readPiHostConfiguration(dataDir: string): Promise<PiProvid
   try { raw = JSON.parse(await readFile(path, "utf8")); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`Pi configuration could not be read: ${path}`, { cause: error });
-    console.error(JSON.stringify({ component: "pi", event: "host_configuration_absent", error: "pi-host.json is absent; Pi executable remains unconfigured" }));
-    raw = {};
+    const command = Bun.which("pi");
+    if (!command) console.error(JSON.stringify({ component: "pi", event: "host_configuration_absent", error: "pi is not available on PATH" }));
+    raw = command ? { command } : {};
   }
   const { environment, ...options } = hostConfigurationSchema.parse(raw);
   for (const key of PI_MODEL_ENVIRONMENT_KEYS) {

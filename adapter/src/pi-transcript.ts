@@ -179,7 +179,7 @@ function transcriptTail(limit: number) {
       // The legacy array has no gap field. Reserve one item for an explicit
       // notice so ordinary transcript readers can still display a usable tail.
       const sourceNotice = sourceOmitted ? "Earlier source content was not inspected; only a recent complete-record window was read. " : "";
-      const notice = (): ProviderTranscriptItem => ({ at: "", kind: "text", text: `[Pi transcript gap] ${sourceNotice}${count - entries.length} inspected items omitted from this bounded tail. Request page:true and follow nextCursor for forward pages; oversized items are reported as gaps.` });
+      const notice = (): ProviderTranscriptItem => ({ id: "pi:transcript-tail-truncated", at: "", kind: "text", text: `[Pi transcript gap] ${sourceNotice}${count - entries.length} inspected items omitted from this bounded tail. Request page:true and follow nextCursor for forward pages; oversized items are reported as gaps.` });
       while (entries.length && (entries.length >= limit || bytes + Buffer.byteLength(JSON.stringify(notice())) + 1 > PI_TRANSCRIPT_MAX_BYTES)) bytes -= entries.shift()!.bytes;
       return [notice(), ...entries.map(entry => entry.item)];
     },
