@@ -12,6 +12,7 @@ export type PiProviderOptions = {
   thinking?: (typeof THINKING_LEVELS)[number];
   /** User-selected profile; omitted inherits PI_CODING_AGENT_DIR, then Pi's normal HOME/.pi/agent. */
   agentDir?: string;
+  configurationRevision?: string;
   expectedVersion?: string; model?: string; resourcesFile?: string; executionMode?: "trusted-local" | "required-isolation";
   chronaExtension: string; webExtension?: string | null; agentUrl?: string;
   /** The browser tool (v2-12): its extension, and where runs get a browser from; without either runs have no browser tool. */
@@ -54,7 +55,8 @@ function validProfile(config: PiLaunchConfig): boolean {
   }
 }
 const isolationError = "Pi required-isolation is no longer supported; configure trusted-local execution";
-function configurationError(config: PiLaunchConfig): string | null {
+export function configurationError(config: PiLaunchConfig): string | null {
+  if (config.options.executionMode === "required-isolation") return isolationError;
   if (!isAbsolute(config.command)) return "Configure an absolute, service-specific Pi executable";
   if (!validProfile(config)) return config.agentDirSource === "default" ? "Pi default profile must be a directory" : "Pi profile must be an existing canonical directory";
   if (config.options.workspaceRoot && profileOverlaps(config.agentDir, resolve(config.options.workspaceRoot))) return "Pi profile must be separate from the session workspace";
@@ -114,7 +116,6 @@ async function healthVersion(config: PiLaunchConfig): Promise<VersionProbe> {
   return result;
 }
 export async function inspectPiLaunch(config: PiLaunchConfig, reuseHealthVersion = false): Promise<string | null> {
-  if (config.options.executionMode === "required-isolation") return isolationError;
   const invalid = configurationError(config);
   if (invalid) return invalid;
   const pi = await (reuseHealthVersion ? healthVersion(config) : probe(config));

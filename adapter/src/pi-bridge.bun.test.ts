@@ -9,7 +9,7 @@ test("Pi registers the injected tools and forwards keyed requests over the Run c
   const definition = { name: "m_demo_echo", description: "Echo text", parameters, namespace };
   const receipt = { name: "m_modules_receipt", description: "Read receipt", direct: true, parameters: { anyOf: [{ ...parameters, additionalProperties: false }] } };
   const definitions = [definition, receipt, ...Array.from({ length: 102 }, (_, i) => ({ ...definition, name: `m_demo_tool_${i}` })),
-    { ...definition, name: "m_author_submit" }];
+    { ...definition, name: "m_author_submit", minimumWaitSeconds: 86_430 }];
   const channel = await createLoopbackChannel({ onMessage(raw) {
     const { id, request } = raw as { id: string; request: { args: { text: string } } };
     requests.push(request);
@@ -40,6 +40,8 @@ test("Pi registers the injected tools and forwards keyed requests over the Run c
     await expect(tool.execute("forbidden-key", { text: "fail" })).rejects.toThrow("outside the Run binding");
     await expect(tool.execute("cancelled-key", { text: "hello" }, AbortSignal.abort())).rejects.toThrow();
     expect(requests).toHaveLength(2);
+    await tools.at(-1)!.execute("confirmed", { text: "hello", timeoutSeconds: 12 });
+    expect(requests.at(-1)).toEqual({ name: "m_author_submit", args: { text: "hello" }, key: "confirmed", timeoutSeconds: 12 });
   } finally {
     for (const [i, key] of ["CHRONA_TOOL_CHANNEL", "CHRONA_TOOL_CHANNEL_TOKEN"].entries()) {
       if (env[i] === undefined) delete process.env[key];

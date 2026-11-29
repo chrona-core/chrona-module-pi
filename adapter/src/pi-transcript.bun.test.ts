@@ -43,6 +43,25 @@ test("Pi normalizes session history, excludes user prompts/thinking, reports mal
   } finally { await rm(sessionDir, { recursive: true, force: true }); }
 });
 
+test("Pi signals a count-limited tail and redacts credentials in older transcript pages", async () => {
+  const sessionDir = await mkdtemp("/tmp/chrona-pi-paged-redaction-");
+  const token = `xoxb-${"X".repeat(40)}`;
+  try {
+    const early = JSON.stringify({ type: "message", message: { role: "toolResult", toolName: "fixture.inspect",
+      content: [{ type: "text", text: `output ${token}` }] } }) + "\n";
+    const newer = Array.from({ length: 101 }, (_, index) => assistant(`later ${index}`)).join("");
+    await writeFile(join(sessionDir, "session.jsonl"), early + newer);
+    const tail = await piTranscript({ sessionDir, limit: 100 });
+    expect(tail).toHaveLength(100);
+    expect(tail[0]?.id).toBe("pi:transcript-tail-truncated");
+    expect(tail.at(-1)).toMatchObject({ text: "later 100" });
+    const first = await piTranscriptPage({ sessionDir, limit: 2 });
+    expect(first.items[0]).toMatchObject({ kind: "result", text: "output [redacted]" });
+    expect(JSON.stringify(first)).not.toContain(token);
+    expect(first.nextCursor).not.toBeNull();
+  } finally { await rm(sessionDir, { recursive: true, force: true }); }
+});
+
 test("Pi pages oversized UTF-8 transcript without splitting, losing or duplicating items in a single record", async () => {
   const sessionDir = await mkdtemp("/tmp/chrona-pi-pages-");
   try {

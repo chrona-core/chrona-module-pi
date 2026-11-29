@@ -25,7 +25,13 @@ type Control = { operationId: string; message?: string; images?: ProviderRunInpu
 async function controlLive(name: string, row: Row, args: Control) {
   if (name === "abort" && row.outcome) return { requested: true };
   if (!row.handle) throw new PiError("unknown", "Pi control requires reconciliation");
-  if (name === "abort") { void row.handle.abort().catch(() => { row.failure = true; }); return { requested: true }; }
+  if (name === "abort") {
+    void row.handle.abort().catch(error => {
+      row.failure = true;
+      console.error(JSON.stringify({ component: "pi", event: "abort_failed", operationId: args.operationId, error: String(error) }));
+    });
+    return { requested: true };
+  }
   if (row.outcome || row.failure) throw new PiError("conflict", "Pi operation ended or requires reconciliation");
   if (name === "inject") {
     if (typeof args.message !== "string") throw new PiError("invalid", "Message required");
@@ -158,6 +164,14 @@ export function createPiOperations(data: string, prepare: PrepareRun, settled?: 
       if (!row.outcome) throw new PiError("conflict", "Pi completion remains unconfirmed");
       rows.delete(digestOf(args.operationId));
       return { released: true };
+    }
+    if (name === "abort" && row.outcome?.stopEvidence === "provider_idle") {
+      if (row.handle) await row.handle.abort();
+      else if (!row.hostGeneration || !await hostStopped(row.hostGeneration)) throw new PiError("unknown", "Idle Pi stop is unconfirmed");
+      const { stopEvidence: _idle, ...outcome } = row.outcome;
+      await writeJournal(path(args.operationId), { digest: row.digest, hostGeneration: row.hostGeneration, configuration: row.configuration, outcome });
+      row.outcome = outcome;
+      return { requested: true };
     }
     return controlLive(name, row, args);
   }

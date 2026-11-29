@@ -31,7 +31,7 @@ test("real external Pi SDK process: controls stay responsive, callback identitie
     expect(status).toMatchObject({ outcome: { outcome: "finished" }, completion: expected, failure: false });
     expect(await callProviderEndpoint<typeof receipt>(f.ports, f.workspaceId, binding, "complete", complete)).toEqual(receipt);
     expect((await readFile(join(f.root, "completions.jsonl"), "utf8")).trim().split("\n")).toHaveLength(1);
-    for (const caller of [{ kind: "owner" as const, via: null }, { kind: "provider" as const, runId: "agent-run" }]) await expect(callSync(f.ports, { ...kernelOrigin(f.workspaceId), caller }, "pi.start", { input: "{}" })).rejects.toMatchObject({ code: "forbidden" });
+    for (const caller of [{ kind: "owner" as const, via: null }, { kind: "module" as const, module: "pi", moduleId: f.module.id, hash: f.module.activeHash! }]) await expect(callSync(f.ports, { ...kernelOrigin(f.workspaceId), caller }, "pi.start", { input: "{}" })).rejects.toMatchObject({ code: "forbidden" });
     await expect(enqueueCall({ tx: f.ports.db, ports: f.ports, origin: kernelOrigin(f.workspaceId), target: "pi.start", raw: { input: "private" } }, { key: "no-persist" })).rejects.toMatchObject({ code: "invalid" });
     let progress = false;
     const handle = await startLocalProvider(f.ports, f.workspaceId, { ...f.input, events: { async progress() { progress = true; }, async usage() {}, async resources() {}, async question() { return { decision: "cancel" }; } } });

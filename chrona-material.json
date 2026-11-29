@@ -3,7 +3,6 @@
   "source": [
     "acceptance/steward-model.ts",
     "adapter/LICENSE",
-    "adapter/package.json",
     "adapter/resources/browser-tools.ts",
     "adapter/resources/chrona-tools.ts",
     "adapter/src/browser-tools.bun.test.ts",
@@ -36,6 +35,7 @@
     "application.bun.test.ts",
     "application.ts",
     "browser.ts",
+    "build-page.js",
     "build-ui.ts",
     "build.ts",
     "bun.lock",
@@ -43,7 +43,6 @@
     "completions.ts",
     "configuration.bun.test.ts",
     "configuration.ts",
-    "declaration-bundle.ts",
     "dependencies.ts",
     "DEVELOPMENT.md",
     "host-recovery.ts",
@@ -87,179 +86,19 @@
   "artifacts": [
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "141ad62e56c14886ccec447069c76ebcf295681eb5f6e171c01d14bc83c0eb7e"
+      "sha256": "e31f16b75a098c7636ef74ae2bbd54ce18e298924156896e07dabd6fb17b3c7a"
     },
     {
       "path": "runtime.js",
-      "sha256": "5cc21822e2e1d1ba8623c90e0191edaa5cee854f5502b1c231a3a1415c136046"
+      "sha256": "b25ffbb95fbe0d9fa5c8d4828f232197ead54ea7439fc7ee547030442b35cb2a"
     },
     {
       "path": "test.js",
-      "sha256": "ab14f4587a346a7ea28da142cdecf3ba01cf4bb26ba312308f6ceec44d87d464"
+      "sha256": "57d8a7dcd2234ce6c47778f986c0e7f9296663b5ae7811a18dd90438a2a10146"
     },
     {
-      "path": "vendor/@chrona/contracts/package.json",
-      "sha256": "e1260ceb2ec63ada15f0cfe242ce6eb3b129e99a8497e4561f12d6fb72b6963a"
-    },
-    {
-      "path": "vendor/@chrona/contracts/runtime/chunk-81bc7e2e5b5119e38d5e74fff00a593c51d2f77a05d0e8d3afa6f741daa78300.js",
-      "sha256": "6801834d7921d13ed04c5319724c2a5cbd25153e5c935c90032d053117fe7614"
-    },
-    {
-      "path": "vendor/@chrona/contracts/runtime/index.js",
-      "sha256": "b8e51909c044b476843d3f5e06a13a1a753218ddf13a107aa0cc981f407470c1"
-    },
-    {
-      "path": "vendor/@chrona/contracts/runtime/steward/index.js",
-      "sha256": "621d72acb930e485673ed08977f83b5d2c0e0a2915a7698f88a17c3a5aa48d6a"
-    },
-    {
-      "path": "vendor/@chrona/contracts/THIRD-PARTY-NOTICES.txt",
-      "sha256": "c1619cddaee4b3d8f8640b8b11cc2c2b04b4e97ab5dd799d3be9cb074a4aa5cc"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/index.ts",
-      "sha256": "70a85a68ae1854096ef82bb468ca6ce1149771ab27a81dd7040294411d527a0a"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/agent-provider.ts",
-      "sha256": "f67f161c13a6a8314e74eb593e148175f79b5847f2b4e205d203ba34b81c9535"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/agent.ts",
-      "sha256": "0b221e4a300b99c7ad0ea03c359d3795eb4007b3227f348c52e4adeb064b00e7"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/index.ts",
-      "sha256": "8824bc7a08ac206e21d0f44d434ccf136c74783121ccbf74006e2238c727a508"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/kernel-api.ts",
-      "sha256": "c01c14ce1c953602e12bee64d9715804f746b834d63307f05cbf797e499d0396"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/local-runtime.ts",
-      "sha256": "f0a1e458099d208d1d69efc77de26d44cf4f639144b7463e1b196e39c66e65f6"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-candidates.ts",
-      "sha256": "c265237c21e79957f049c98fb13d1db0b9c19945125c0c738957a16f50bc38e4"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-entry.ts",
-      "sha256": "cbe4c99a16c6de1860899e0e23239482918cc517a16defd12ef64a60e0096ba0"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-input.ts",
-      "sha256": "23588da0ac929bd9e07405ec23b4cf96d504cebfaeee970e974619f6718f85ea"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-lifecycle.ts",
-      "sha256": "e52963dc411aee13b2c2051f04aebf44c0d1edfab303df605c4f1c3c175a60ea"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-output.ts",
-      "sha256": "ce7be562f49173e36386a178f75d709255f7cfb2b7a3f7530d2bcf1f6750c7a9"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/module-tool.ts",
-      "sha256": "9692abce58faa5f413ea9d4674ff9b007ee91ee0bad1118ab5089379645abeac"
-    },
-    {
-      "path": "vendor/@chrona/contracts/types/src/steward/provider.ts",
-      "sha256": "f10510cc042dfdf997c70ea09746eb0a607222dfed024843f0d99ff6d44e7e97"
-    },
-    {
-      "path": "vendor/@chrona/logging/package.json",
-      "sha256": "9eb93b741c340c8d39241eb0cc908a6b8d344455149ba1e02ad96c07fa6a162f"
-    },
-    {
-      "path": "vendor/@chrona/logging/runtime/redaction.js",
-      "sha256": "6604e8cbdb08cc4ff9455188863a72e613b7176e9f9bfe6e9389f1bf49fb4e03"
-    },
-    {
-      "path": "vendor/@chrona/logging/THIRD-PARTY-NOTICES.txt",
-      "sha256": "ad3bd985bb7f06712e8d3767119ba4df290d9a09ec7a512c7ba7bd1d8efb5b54"
-    },
-    {
-      "path": "vendor/@chrona/logging/types/src/redaction-text.d.ts",
-      "sha256": "2cafca140af375e7348464cff58450acc37562fdcbb9fda1d8d5bfe98095583a"
-    },
-    {
-      "path": "vendor/@chrona/logging/types/src/redaction.d.ts",
-      "sha256": "f677713c2e9d4d63495204e5a85dcf88c669035aae0ca66a1810f14045f34f65"
-    },
-    {
-      "path": "vendor/@chrona/pi/package.json",
-      "sha256": "35a486be99ffb0c26d1ceaee1ee8a6d64485f8b480192b5d719d384b7e9b0db5"
-    },
-    {
-      "path": "vendor/@chrona/pi/runtime/index.js",
-      "sha256": "6e1c8da2b05e4ab9b26b1d95bb8eb2d2f4997cc6d7c18e7a278b5c914344fb48"
-    },
-    {
-      "path": "vendor/@chrona/pi/THIRD-PARTY-NOTICES.txt",
-      "sha256": "cf69f124e6808d2d870da3c649499d04914481ea8deba64b057b6867fc68b55d"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/index.d.ts",
-      "sha256": "6c9985c01632bdad7b4eb91d6927a455ff48201df2c59d1d4ccb964a150aef7b"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-completion.d.ts",
-      "sha256": "97b945607acbbc835585635133cbbffbd4f61f1fb8f21320f412be0005124883"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-events.d.ts",
-      "sha256": "2b8dde16551e0501f75611cc5cefde9aa1c54cf24488faf9d7d9799020c2a71b"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-launch.d.ts",
-      "sha256": "85cd7d3ef5e8b9277c5344276408b57fe6d10a18066a9e25d77d6678cfc24bbb"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-model-catalog.d.ts",
-      "sha256": "8cf296fe57c01e68c264bede4aeb9df6badd400fe635bea21a524ae051c5c9e1"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-native.d.ts",
-      "sha256": "a08d48e7af98d4ef60488e6b44f911eb8dacb76a30d1b4a71f7d3a3415c50eb4"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-process.d.ts",
-      "sha256": "7305522d372569a8f7799dc0b911f4722e9b1ed58964b0068f69e2dca9800827"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-provider.d.ts",
-      "sha256": "76b657e83d085573711838001d43a647700a31feffd29e3f485c4b9c7ac010fd"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-resources.d.ts",
-      "sha256": "ca624d2b5d04fa59fac0d4e1a50ed30cfab995af4e2c64bc6a12ad2a5f9cd20b"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-session-resume.d.ts",
-      "sha256": "c1956bfb4f0c1516c0855553691343a552726706f7361daadb8d1b0d31b1eafb"
-    },
-    {
-      "path": "vendor/@chrona/pi/types/src/pi-transcript.d.ts",
-      "sha256": "386db9b8702df650cb2f927ab089535d3e639a98b8b5d04de3647fb264d21a89"
-    },
-    {
-      "path": "vendor/zod/package.json",
-      "sha256": "67e09ae632427f12fc2d3d9624e0527d7014b08fd6c5fec19d13794f4144d16e"
-    },
-    {
-      "path": "vendor/zod/runtime/index.js",
-      "sha256": "c2e20c124914119d2bee129eccbb83f089963feafccd59b79c70f875a3edba23"
-    },
-    {
-      "path": "vendor/zod/THIRD-PARTY-NOTICES.txt",
-      "sha256": "3d962e2df93e89082ef288de04fd8a62b00c1cc62be4ea827c113e89014d55da"
-    },
-    {
-      "path": "vendor/zod/types/index.d.ts",
-      "sha256": "4b1c255a70a148e610dc202ef76e8d1d11c003bca05d819a2e6ccbb23f2a71d3"
+      "path": "THIRD-PARTY-NOTICES.txt",
+      "sha256": "ec698798d97e2fdf85077e23eca23ec4ab31f3c205d7d84ffb8b686a4b4069e7"
     }
   ],
   "build": {

@@ -143,6 +143,7 @@ async function chrona_tools_default(pi) {
   if (!endpoint || !token)
     return;
   const definitions = Promise.withResolvers();
+  let binding = null;
   const pending = new Map;
   const connection = connectLoopbackChannel({
     endpoint,
@@ -154,7 +155,13 @@ async function chrona_tools_default(pi) {
     },
     onMessage(raw) {
       const message = raw;
+      if (message.binding !== undefined) {
+        binding = message.binding;
+        connection.send({ bound: binding });
+      }
       if (message.tools) {
+        if (message.binding === undefined)
+          binding = "legacy";
         definitions.resolve({ tools: message.tools, deferred: message.deferred });
         return;
       }
@@ -181,7 +188,7 @@ async function chrona_tools_default(pi) {
       if (missing.length)
         pi.setActiveTools([...active, ...missing]);
     });
-  for (const { namespace, direct, ...tool } of tools) {
+  for (const { namespace, direct, minimumWaitSeconds, ...tool } of tools) {
     const properties = tool.parameters.properties;
     const addTimeout = tool.parameters.type === "object" && !tool.parameters.anyOf && !tool.parameters.oneOf && !tool.parameters.allOf && !Object.hasOwn(properties ?? {}, "timeoutSeconds");
     pi.registerTool({
@@ -193,9 +200,13 @@ async function chrona_tools_default(pi) {
         timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Maximum wait in seconds (default 60)" }
       } } : tool.parameters,
       async execute(key, params, signal) {
+        const run = binding;
+        if (run === null)
+          throw new Error("Chrona tools are available only during a Run");
         const args = { ...params ?? {} };
         const requested = args.timeoutSeconds;
-        const timeoutSeconds = addTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0 ? Math.min(requested, 600) : undefined;
+        const requestedWait = addTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0 ? Math.min(requested, 600) : undefined;
+        const timeoutSeconds = minimumWaitSeconds === undefined ? requestedWait : Math.max(requestedWait ?? 60, minimumWaitSeconds);
         if (addTimeout)
           delete args.timeoutSeconds;
         const id = randomUUID(), request = Promise.withResolvers();
@@ -205,7 +216,7 @@ async function chrona_tools_default(pi) {
         stop.addEventListener("abort", abort, { once: true });
         pending.set(id, request);
         try {
-          connection.send({ id, request: { name: tool.name, args, key, ...timeoutSeconds !== undefined ? { timeoutSeconds } : {} } });
+          connection.send({ id, binding: run, request: { name: tool.name, args, key, ...requestedWait !== undefined ? { timeoutSeconds: requestedWait } : {} } });
           const text = JSON.stringify(await request.promise ?? null).replaceAll(token, "[redacted]");
           return { content: [{ type: "text", text: text.length > 30000 ? `${text.slice(0, 30000)}
 [Chrona tool result truncated from ${text.length} characters. Narrow the request or read the remaining content by reference.]` : text }], details: undefined };

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join} from "node:path";
 import type { ModuleCall, ModuleEvent, ProviderTranscriptItem } from "@chrona/contracts/steward";
 import { moduleEventReplySchema } from "@chrona/contracts/steward";
-import { PI_TRANSCRIPT_MAX_BYTES, type PiTranscriptPage } from "@chrona/pi";
+import { PI_TRANSCRIPT_MAX_BYTES, type PiTranscriptPage } from "./adapter/src/index";
 import { createModuleChannel } from "../Chrona/packages/kernel/src/modules/module-channel";
 
 const now = "2026-11-11T00:00:00.000Z";

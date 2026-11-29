@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
-import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "@chrona/pi";
+import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "./adapter/src/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
@@ -78,7 +78,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (!request.configurationRevision) throw new PiError("invalid", "Pi launch requires an admitted configuration revision");
     const snapshot = await configuration.snapshot(request.configurationRevision), overrides = runOptionsSchema.parse(request.providerOptions ?? {});
     if (request.model && overrides.model && request.model !== overrides.model) throw new PiError("conflict", "Pi model conflicts with the kernel-pinned model");
-    const selected = { ...snapshot.options, ...overrides, ...(request.model ? { model: request.model } : {}) };
+    const selected = { ...snapshot.options, ...overrides, configurationRevision: request.configurationRevision, ...(request.model ? { model: request.model } : {}) };
     return { provider: createProvider(selected), input: runInput({ ...request, providerOptions: {
       ...(snapshot.effective.thinking ? { thinking: snapshot.effective.thinking } : {}), ...overrides,
     } }), configuration: launchConfiguration(snapshot, overrides, request.model) };

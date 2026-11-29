@@ -1,7 +1,7 @@
-import { mkdtemp, mkdir, writeFile, readFile, rm, cp, symlink } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { mkdtemp, mkdir, writeFile, rm, cp } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { assembleModuleDependencies, stageModuleMaterial } from "../dependencies";
+import { createModulePackages } from "../../Chrona/packages/host/src/packages/module-packages";
 import { testDb } from "../../Chrona/packages/kernel/src/__testing__/test-db";
 import { createScriptSandbox } from "../../Chrona/packages/host/src/runtime/script-sandbox";
 import { seedTestModuleRelease } from "../../Chrona/packages/kernel/src/__testing__/module-release-test-fixture";
@@ -10,32 +10,10 @@ import { moduleSupervisor } from "../../Chrona/packages/kernel/src/modules/modul
 import { registerSystemModules } from "../../Chrona/packages/kernel/src/system/system-modules";
 import { registerLocalRuntime } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { resolveExternalRelease } from "../../Chrona/packages/kernel/src/modules/module-release";
-import { buildPiApplication } from "../build";
+import { packagePiApplication } from "../build";
 import type { Prisma } from "@chrona/db";
 import type { StewardPorts } from "../../Chrona/packages/kernel/src/ports";
 import "../../Chrona/packages/kernel/src/modules/module-effects";
-
-/** Assemble locally available packages and resolve only this release's declared vendor closure. */
-export async function linkPiFixtureDependencies(moduleDir: string) {
-  await assembleModuleDependencies(moduleDir);
-  await stageModuleMaterial(moduleDir, { artifacts: ["runtime.js", "test.js", "vendor"], build: { commands: ["bun build.ts", "assembleModuleDependencies"], toolchain: `bun ${Bun.version}`, target: "bun" } });
-  const manifest = JSON.parse(await readFile(join(moduleDir, "package.json"), "utf8"));
-  for (const name of ["@chrona/contracts", "@chrona/logging", "@chrona/pi", "zod"]) {
-    if (manifest.dependencies?.[name] !== `file:vendor/${name}`) throw new Error(`Pi release is missing its declared file:vendor dependency: ${name}`);
-  }
-  await rm(join(moduleDir, "node_modules"), { recursive: true, force: true });
-  for (const [name, specifier] of Object.entries(manifest.dependencies) as [string, string][]) {
-    if (specifier !== `file:vendor/${name}`) throw new Error(`Pi fixture cannot resolve non-vendored dependency: ${name}`);
-    const vendor = join(moduleDir, "vendor", name), link = join(moduleDir, "node_modules", name);
-    const packaged = JSON.parse(await readFile(join(vendor, "package.json"), "utf8"));
-    if (packaged.name !== name) throw new Error(`Pi vendored package identity changed: ${name}`);
-    for (const dependency of Object.keys(packaged.dependencies ?? {})) {
-      if (!manifest.dependencies[dependency]) throw new Error(`Pi vendor closure is incomplete: ${name} -> ${dependency}`);
-    }
-    await mkdir(dirname(link), { recursive: true });
-    await symlink(relative(dirname(link), vendor), link);
-  }
-}
 
 async function activatedPiRegistration(ports: StewardPorts, workspaceId: string, moduleId: string, hash: string) {
   let registration = await ports.db.agentProvider.findUnique({ where: { workspaceId_id: { workspaceId, id: "pi" } } });
@@ -62,8 +40,7 @@ export async function agentFixture() {
   await mkdir(dataDir); await mkdir(resources);
   await cp(resolve(import.meta.dir, ".."), join(resources, "pi"), { recursive: true, filter: path => ![".git", ".serena", "node_modules"].includes(path.split("/").at(-1)!) });
   // Build only the temporary release so the fake and gateway exercise the same current contract.
-  await buildPiApplication(join(resources, "pi"));
-  await linkPiFixtureDependencies(join(resources, "pi"));
+  await packagePiApplication(join(resources, "pi"));
   await seedTestModuleRelease(resources, "pi");
   await storeVersionMaterial(join(dataDir, "platform"), await snapshotModuleMaterial(resources, "pi", { verifyTree: true }));
   const cwd = join(root, "work"), profile = join(root, "profile"); await mkdir(cwd); await mkdir(profile, { mode: 0o700 });
@@ -120,7 +97,9 @@ process.stdin.on('end',()=>process.exit(0));}
   registerSystemModules(); registerLocalRuntime();
   const release = await resolveExternalRelease(ports, "pi");
   await mkdir(join(dataDir, "platform/store"), { recursive: true });
-  await cp(join(resources, "pi"), join(dataDir, "platform/store", release.hash), { recursive: true });
+  const checkout = join(dataDir, "platform/store", release.hash);
+  await cp(join(resources, "pi"), checkout, { recursive: true });
+  await createModulePackages({ dataDir }).install({ dir: checkout, packages: [], only: "npm" });
   const module = await db.module.create({ data: { workspaceId: workspace.id, name: "pi", status: "active", activeHash: release.hash } });
   await db.moduleVersion.create({ data: { moduleId: module.id, hash: release.hash, source: "external", manifest: release.manifest, status: "approved", intent: {}, report: {} } });
   const applicationData = join(dataDir, "platform/data", module.id);

@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPiProvider } from "./pi-provider";
+import { createPiProvider, createPiSessions } from "./pi-provider";
 import { launchPiProcess } from "./pi-process";
 import type { ProviderRunInput } from "@chrona/contracts/steward";
 
@@ -21,6 +21,18 @@ async function fixture(mode = "normal") {
   await writeFile(command, `#!${process.execPath}
 import {appendFileSync,writeFileSync} from 'node:fs';
 const mode=${JSON.stringify(mode)};
+const transport=${JSON.stringify(import.meta.resolve("chrona/transport"))};
+let binding, previousBinding, tools;
+if(mode==='bound-tools'&&process.env.CHRONA_TOOL_CHANNEL){
+ const {connectLoopbackChannel}=await import(transport);
+ tools=connectLoopbackChannel({endpoint:process.env.CHRONA_TOOL_CHANNEL,token:process.env.CHRONA_TOOL_CHANNEL_TOKEN,onMessage(message){
+  if('binding' in message){binding=message.binding;tools.send({bound:binding});}
+  if(message.output){
+   if(message.id==='stale')mark('stale-authorized');else mark('tool-'+message.output);
+  }
+ }});
+ await tools.ready;
+}
 if(process.argv.includes('--version')){if(mode==='slow-version')await Bun.sleep(90);console.log(mode==='bad-version'?'9.9.9':mode==='version-1.3'?'1.3.0':mode==='version-1.4'?'1.4.0':mode==='version-1.5.2'?'1.5.2':'0.85.0');process.exit(0)}
 writeFileSync('launch.json',JSON.stringify({args:process.argv.slice(2),agentDir:process.env.PI_CODING_AGENT_DIR}));
 let streaming=false,compacting=false,queued=0,cycle=0,delayedState=false;
@@ -30,6 +42,11 @@ const mark=name=>writeFileSync(name,'true');
 const end=()=>{streaming=false;emit({type:'agent_end'});mark('settled-'+cycle);emit({type:'agent_settled',aborted:mode==='aborted-settled'})};
 function run(){
  streaming=true;cycle++;emit({type:'agent_start'});
+ if(tools){
+  const request={name:'m_test',args:{},key:'fixture'};
+  if(previousBinding)tools.send({id:'stale',binding:previousBinding,request});
+  tools.send({id:'current',binding,request});previousBinding=binding;
+ }
  if(mode==='tool-hang'){emit({type:'tool_execution_start',toolName:'bash'});return;}
  if(['queued','clear-error','clear-hang'].includes(mode))return;
  if(mode.startsWith('ui-')){emit({type:'extension_ui_request',id:'fixture-ui',method:mode.slice(3),title:'Fixture only'});return;}
@@ -86,6 +103,36 @@ test.each(["settled-gap", "recovery-gap", "retry-gap"])("waits for session settl
   expect(await f.marked("settled-1")).toBe(true);
   if (mode !== "settled-gap") expect(await f.marked("recovered")).toBe(true);
 });
+test("reuses an idle Pi CLI and binds only the current Run's tool callback", async () => {
+  const f = await fixture("bound-tools");
+  await mkdir(f.input.sessionDir);
+  await writeFile(join(f.input.sessionDir, "fixture.jsonl"), JSON.stringify({ type: "session", id: "fixture-session", cwd: f.cwd }) + "\n");
+  const sessions = createPiSessions();
+  const launches: boolean[] = [];
+  const options = { ...f.options, launch(input: Parameters<typeof launchPiProcess>[0]) {
+    launches.push(input.args.includes("--version"));
+    return launchPiProcess(input);
+  } };
+  const modelTool = { name: "m_test", description: "test", parameters: { type: "object" } };
+  const calls: string[] = [];
+  const run = (id: string, sessionId: string | null) => sessions.createProvider(options).start({ ...f.input,
+    runId: id, sessionId, tools: [{ ...modelTool, reference: crypto.randomUUID() }],
+    async callTool() { calls.push(id); return id; },
+  }).done;
+  try {
+    const first = await run("first", null);
+    expect(first).toMatchObject({ outcome: "finished", stopEvidence: "provider_idle" });
+    expect(await f.marked("last-write")).toBe(false);
+    const second = await run("second", first.sessionId);
+    expect(second).toMatchObject({ outcome: "finished", stopEvidence: "provider_idle" });
+    expect(await f.marked("settled-2")).toBe(true);
+    expect(launches).toEqual([true, false]);
+    expect(calls).toEqual(["first", "second"]);
+    expect(await f.marked("stale-authorized")).toBe(false);
+    expect(await f.marked("last-write")).toBe(false);
+  } finally { await sessions.close(); }
+});
+
 test("a new injection invalidates a delayed completion snapshot", async () => {
   const f = await fixture("state-injection"), handle = f.provider.start(f.input);
   await until(async () => (await f.commands()).filter(c => c.type === "get_state").length >= 2);

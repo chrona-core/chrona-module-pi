@@ -12,7 +12,7 @@ type Fixture = Awaited<ReturnType<typeof agentFixture>>;
 function owner(f: Fixture): CallOrigin { return { ...kernelOrigin(f.workspaceId), caller: { kind: "owner", via: null } }; }
 async function consumer(f: Fixture, name: string, uses = ["agent.run", "agent.read", "agent.stop"]) {
   const source = `import {chrona,on} from 'chrona';on('tool',async t=>({result:await chrona.call({moduleId:chrona.dependencies.pi,tool:'configure'},t.args)}));`;
-  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], effects: [], uses, authority: uses.includes("*") ? "owner" : undefined,
+  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], effects: [], uses, scopes: uses.includes("*") ? ["owner:tools"] : [],
     tools: [{ name: "configure-pi", description: "Configure the provider", visibility: ["owner"], parameters: { type: "object", properties: {} }, output: {} }] });
   const module = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, status: "active" } });
   const hash = await installTestModuleVersion(f.ports, module, manifest, name, source);

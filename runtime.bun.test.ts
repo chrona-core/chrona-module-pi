@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-for (const scenario of ["source", "artifact", "invalid"]) test(`Pi ${scenario} runtime uses ordinary registration and structured kernel tools with a fake adapter`, async () => {
+for (const scenario of ["source", "invalid"]) test(`Pi ${scenario} runtime uses ordinary registration and structured kernel tools with a fake adapter`, async () => {
   const data = await mkdtemp("/tmp/chrona-pi-runtime-");
   try {
     const child = Bun.spawn([process.execPath, "run", join(import.meta.dir, "runtime.fixture.ts"), scenario], {

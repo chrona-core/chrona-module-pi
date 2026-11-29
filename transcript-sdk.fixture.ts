@@ -1,12 +1,12 @@
 import { mock } from "bun:test";
-import * as pi from "@chrona/pi";
+import * as pi from "./adapter/src/index";
 import { piTranscript } from "./adapter/src/pi-transcript";
 import type { ProviderAdapter } from "@chrona/contracts/steward";
 
 // Keep the production SDK, runtime handler, application and transcript reader.
 // Only the process/model backend is controlled; this fixture never spawns Pi.
 let starts = 0;
-mock.module("@chrona/pi", () => ({ ...pi, createPiProvider(): ProviderAdapter {
+mock.module("./adapter/src/index", () => ({ ...pi, createPiProvider(): ProviderAdapter {
   return { name: "pi", supportsRunModel: true, transcript: piTranscript,
     async health() { return { available: true, sandboxed: false, error: null }; },
     start() {

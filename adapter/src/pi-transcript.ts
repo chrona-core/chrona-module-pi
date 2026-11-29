@@ -2,6 +2,7 @@ import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { ProviderTranscriptItem } from "@chrona/contracts/steward";
+import { transcriptRedactor } from "./transcript-redaction";
 
 /** Leave room below the ordinary 256 KiB module result bound, including cursors and gaps. */
 export const PI_TRANSCRIPT_MAX_BYTES = 192 * 1024;
@@ -84,6 +85,7 @@ function scanPage(data: Buffer, state: Cursor, size: number, nextFileCursor: str
       ? encode({ ...state, size, offset: state.offset + offset, item, skip }) : nextFileCursor;
   }
   const overhead = (nextCursor: string | null) => Buffer.byteLength(JSON.stringify({ items: [], gaps: [], nextCursor }));
+  const redact = transcriptRedactor();
   let offset = 0, used = 0, blockIndex = state.item, skipping = state.skip;
   function add(value: ProviderTranscriptItem | PiTranscriptGap, nextCursor: string | null, gap = false) {
     const bytes = Buffer.byteLength(JSON.stringify(value)) + 1;
@@ -107,7 +109,10 @@ function scanPage(data: Buffer, state: Cursor, size: number, nextFileCursor: str
       continue;
     }
     for (; blockIndex < normalized.length; blockIndex++) {
-      const item = normalized[blockIndex];
+      const source = normalized[blockIndex];
+      const item = source.kind === "tool"
+        ? { ...source, args: redact(source.args, Number.MAX_SAFE_INTEGER) }
+        : { ...source, text: redact(source.text, Number.MAX_SAFE_INTEGER) };
       const bytes = Buffer.byteLength(JSON.stringify(item));
       const nextCursor = blockIndex + 1 < normalized.length ? continuation(offset, blockIndex + 1, false) : continuation(end, 0, false);
       const added = bytes + 1 + overhead(nextCursor) > PI_TRANSCRIPT_MAX_BYTES
@@ -129,6 +134,12 @@ function scanPage(data: Buffer, state: Cursor, size: number, nextFileCursor: str
  * Byte offsets refer to the source JSONL; an oversized record is skipped with
  * explicit gap ranges, never a partial UTF-8 string or a clipped tool result.
  */
+function openCursorFile(path: string, continuing: boolean) {
+  return open(path, "r").catch((error: NodeJS.ErrnoException) => {
+    if (continuing && error.code === "ENOENT") throw failure("cursor_expired");
+    throw error;
+  });
+}
 export async function piTranscriptPage({ sessionDir, limit, cursor }: PiTranscriptPageInput): Promise<PiTranscriptPage> {
   validateLimit(limit);
   const files = await filesIn(sessionDir), position = cursor === undefined ? undefined : decode(cursor);
@@ -137,10 +148,7 @@ export async function piTranscriptPage({ sessionDir, limit, cursor }: PiTranscri
   const page: PiTranscriptPage = { items: [], nextCursor: null, gaps: [] };
   if (!files.length) return page;
   const file = files[fileIndex];
-  const handle = await open(join(sessionDir, file), "r").catch((error: NodeJS.ErrnoException) => {
-    if (position && error.code === "ENOENT") throw failure("cursor_expired");
-    throw error;
-  });
+  const handle = await openCursorFile(join(sessionDir, file), position !== undefined);
   try {
     const stat = await handle.stat(), identity = `${stat.dev}:${stat.ino}`;
     const state: Cursor = position ?? { v: 1, file, identity, offset: 0, size: stat.size, item: 0, skip: false };
@@ -151,7 +159,7 @@ export async function piTranscriptPage({ sessionDir, limit, cursor }: PiTranscri
     const data = buffer.subarray(0, bytesRead);
     let nextFileCursor: string | null = null;
     if (fileIndex + 1 < files.length) {
-      const nextFile = files[fileIndex + 1], next = await open(join(sessionDir, nextFile), "r");
+      const nextFile = files[fileIndex + 1], next = await openCursorFile(join(sessionDir, nextFile), position !== undefined);
       try {
         const nextStat = await next.stat();
         nextFileCursor = encode({ v: 1, file: nextFile, identity: `${nextStat.dev}:${nextStat.ino}`, offset: 0, size: nextStat.size, item: 0, skip: false });
@@ -175,7 +183,7 @@ function transcriptTail(limit: number) {
       }
     },
     result(sourceOmitted = false): ProviderTranscriptItem[] {
-      if (!sourceOmitted && entries.length === Math.min(count, limit)) return entries.map(entry => entry.item);
+      if (!sourceOmitted && (entries.length === count || (limit === 1 && entries.length === 1))) return entries.map(entry => entry.item);
       // The legacy array has no gap field. Reserve one item for an explicit
       // notice so ordinary transcript readers can still display a usable tail.
       const sourceNotice = sourceOmitted ? "Earlier source content was not inspected; only a recent complete-record window was read. " : "";

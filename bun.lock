@@ -5,26 +5,11 @@
     "": {
       "name": "chrona-provider-pi",
       "dependencies": {
-        "@chrona/contracts": "file:vendor/@chrona/contracts",
-        "@chrona/logging": "file:vendor/@chrona/logging",
-        "@chrona/pi": "file:vendor/@chrona/pi",
-        "zod": "file:vendor/zod",
+        "zod": "4.6.7",
       },
     },
   },
   "packages": {
-    "@chrona/contracts": ["@chrona/contracts@file:vendor/@chrona/contracts", { "dependencies": { "zod": "file:../../zod" } }],
-
-    "@chrona/logging": ["@chrona/logging@file:vendor/@chrona/logging", {}],
-
-    "@chrona/pi": ["@chrona/pi@file:vendor/@chrona/pi", { "dependencies": { "@chrona/contracts": "file:../contracts", "zod": "file:../../zod" } }],
-
-    "zod": ["zod@file:vendor/zod", {}],
-
-    "@chrona/contracts/zod": ["zod@file:vendor/zod", {}],
-
-    "@chrona/pi/@chrona/contracts": ["@chrona/contracts@file:vendor/@chrona/contracts", {}],
-
-    "@chrona/pi/zod": ["zod@file:vendor/zod", {}],
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
   }
 }

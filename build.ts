@@ -30,7 +30,7 @@ export function manifest() {
       // The manifest root is closed by the module tool contract itself.
       delete shape.additionalProperties;
       return { name, description: name === "configure" ? "读取或替换当前用户的 Pi 配置目录、模型和思考强度" : name === "models" ? "从所选本地 Pi 配置发现模型选项，不调用模型" : `Pi ${name}: kernel-bound provider endpoint`,
-        visibility: [name === "configure" || name === "models" ? "owner" : "kernel"], ...(name === "inspect" ? { readOnly: true } : {}), parameters: shape, output: outputShape(z.toJSONSchema(output)) };
+        visibility: [name === "configure" || name === "models" ? "owner" : "kernel"], ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}), parameters: shape, output: outputShape(z.toJSONSchema(output)) };
     }),
   };
 }
@@ -38,7 +38,12 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
   await mkdir(outputDir, { recursive: true });
   await writeFile(join(outputDir, "module.json"), JSON.stringify(manifest(), null, 2) + "\n");
   const result = await Bun.build({ entrypoints: [join(sourceDir, "runtime.ts"), join(sourceDir, "test.ts")], target: "bun", minify: true,
-    external: ["chrona", "@chrona/contracts", "@chrona/contracts/*", "@chrona/logging", "@chrona/logging/*", "@chrona/pi", "zod"], outdir: outputDir, naming: "[name].js" });
+    external: ["chrona", "zod"], outdir: outputDir, naming: "[name].js",
+    plugins: [{ name: "chrona-build-inputs", setup(builder) {
+      builder.onResolve({ filter: /^(@chrona\/(contracts|domain|logging|process)(\/|$)|chrona\/transport$)/ }, args => ({
+        path: Bun.resolveSync(args.path, import.meta.dir),
+      }));
+    } }] });
   if (!result.success) throw new AggregateError(result.logs, "Pi module build failed");
   const bridge = await Bun.build({ entrypoints: [join(sourceDir, "adapter/resources/chrona-tools.ts")],
     target: "node", outdir: join(outputDir, "adapter/resources"), naming: "chrona-tools.mjs", plugins: [{ name: "chrona-sdk-transport", setup(builder) {
@@ -52,9 +57,10 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
   await writeFile(join(outputDir, "test-entry.ts"), 'import "./test.js";\n');
 }
 export async function packagePiApplication(directory = import.meta.dir) {
-  const { assembleModuleDependencies, stageModuleMaterial } = await import("./dependencies");
+  const { stageModuleMaterial } = await import("./dependencies");
   await buildPiApplication(directory);
-  await assembleModuleDependencies(directory);
-  return stageModuleMaterial(directory, { artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "vendor"], build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
+  await writeFile(join(directory, "THIRD-PARTY-NOTICES.txt"),
+    await readFile(join(import.meta.dir, "../Chrona/LICENSE"), "utf8"));
+  return stageModuleMaterial(directory, { artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "THIRD-PARTY-NOTICES.txt"], build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
 }
 if (import.meta.main) await packagePiApplication(process.argv[2] ?? import.meta.dir);

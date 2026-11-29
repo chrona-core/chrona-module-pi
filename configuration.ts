@@ -1,4 +1,4 @@
-import { inspectPiLaunch, listPiModels, piLaunchConfig } from "@chrona/pi";
+import { inspectPiLaunch, listPiModels, piLaunchConfig } from "./adapter/src/index";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, realpath, stat } from "node:fs/promises";
@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 import { z } from "zod";
 import { THINKING_LEVELS } from "@chrona/contracts/steward";
-import type { PiProviderOptions } from "@chrona/pi";
+import type { PiProviderOptions } from "./adapter/src/index";
 import { transcriptRedactor } from "./adapter/src/transcript-redaction";
 import { writeJournal } from "./journal";
 

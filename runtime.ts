@@ -1,5 +1,5 @@
 import { chrona, on, onDisconnect, ModelError, type CallTarget } from "chrona";
-import { createPiProvider } from "@chrona/pi";
+import { createPiSessions } from "./adapter/src/index";
 import { createPiApplication, publicError } from "./application";
 import { createBrowsers } from "./browser";
 import { readPiHostConfiguration } from "./host";
@@ -11,8 +11,9 @@ function target(value: string): CallTarget {
   if (!moduleId) throw new Error("Pi application dependency unavailable");
   return { moduleId, tool: value.slice(boundary + 1) };
 }
+const sessions = createPiSessions();
 const application = createPiApplication({ data: chrona.paths.data, options: { ...options, browsers: createBrowsers({ configured: process.env.CHRONA_STEWARD_BROWSER }) },
-  createProvider: createPiProvider, call: (value, args) => chrona.call(target(value), args),
+  createProvider: sessions.createProvider, call: (value, args) => chrona.call(target(value), args),
 });
 on("activated", () => application.activate());
 on("tool", async event => {
@@ -24,7 +25,7 @@ let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
-  void application.stop().then(() => process.exit(0), () => process.exit(1));
+  void application.stop().finally(() => sessions.close()).then(() => process.exit(0), () => process.exit(1));
 }
 onDisconnect(stop);
 process.once("SIGTERM", stop);
