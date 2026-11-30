@@ -50,9 +50,9 @@ const messages = {
     noModels: "Pi reported no available models. Run /login in Pi or follow the model provider’s sign-in instructions, then check again.",
     modelCount: (count: number) => `Pi reported ${count.toLocaleString("en")} available ${count === 1 ? "model" : "models"}.`,
     limitedModels: (count: number) => `Showing ${count.toLocaleString("en")} models from Pi’s list. More models may be available.`,
-
     modelUnavailable: "The current model is missing from Pi’s list. Choose a model from the list or enter its ID.",
     ignoredFile: (name: string) => `Could not read ${name} safely. Check its format, size, and permissions.`,
+    badges: { ready: "Ready", missing: "Missing", unavailable: "Unavailable", available: "Available", model: "Model", notice: "Notice" },
   },
   "zh-CN": {
     execution: "模型与执行",
@@ -97,6 +97,7 @@ const messages = {
     limitedModels: (count: number) => `显示 Pi 报告的 ${count.toLocaleString("zh-CN")} 个模型，可能还有其他可用模型。`,
     modelUnavailable: "当前模型不在 Pi 报告的可用列表中。请选择列表中的模型，或填写模型 ID。",
     ignoredFile: (name: string) => `无法安全读取 ${name}。请检查文件格式、大小和权限。`,
+    badges: { ready: "正常", missing: "未配置", unavailable: "不可用", available: "可用", model: "模型", notice: "注意" },
   },
 };
 type Messages = (typeof messages)[keyof typeof messages];
@@ -129,24 +130,34 @@ function Checks({ check, effective, blocked, refresh, text }: {
     const file = /^(settings\.json|models\.json) 无法安全读取；请检查文件格式、大小和权限。$/.exec(warning);
     return [file ? text.ignoredFile(file[1]!) : warning];
   });
+  const missingCurrentModel = Boolean(models?.catalog === "live" && !models.limited && currentModel && !available.some(({ value }) =>
+    value === currentModel || value.split("/").at(-1) === currentModel));
+
   return (
-    <ui.SettingsSection title={text.checks} description={text.checkHelp}>
+    <ui.SectionPanel
+      title={text.checks}
+      description={text.checkHelp}
+      flush
+      action={<ui.Button size="sm" variant="outline" onClick={refresh} disabled={blocked || check.state === "checking"}>{text.check}</ui.Button>}
+    >
       <div role="status">
-        {check.state === "checking" && <p>{text.checking}</p>}
-        <ul className="plain">
-          {models && <li>{Object.hasOwn(executableLabels, models.executable) ? executableLabels[models.executable] : text.unknownExecutable}</li>}
-          <li><ui.Badge variant={effective.profileStatus === "available" ? "success" : "warning"}>{effective.profileStatus === "available" ? text.directoryReady : text.directoryUnavailable}</ui.Badge></li>
-          {models && <li>{modelSummary}</li>}
-          {models?.catalog === "live" && !models.limited && currentModel && !available.some(({ value }) =>
-            value === currentModel || value.split("/").at(-1) === currentModel) && <li>{text.modelUnavailable}</li>}
-          {warnings.map(warning => <li key={warning}>{warning}</li>)}
+        {check.state === "checking" && <div className="ui-bounded-footer"><span>{text.checking}</span></div>}
+        <ul className="ui-item-list">
+          {models && <li><ui.ItemRow
+            title={Object.hasOwn(executableLabels, models.executable) ? executableLabels[models.executable] : text.unknownExecutable}
+            badge={<ui.Badge variant={models.executable === "ready" ? "success" : "warning"}>{text.badges[models.executable as keyof typeof text.badges] ?? models.executable}</ui.Badge>}
+          /></li>}
+          <li><ui.ItemRow
+            title={effective.profileStatus === "available" ? text.directoryReady : text.directoryUnavailable}
+            badge={<ui.Badge variant={effective.profileStatus === "available" ? "success" : "warning"}>{text.badges[effective.profileStatus as keyof typeof text.badges] ?? effective.profileStatus}</ui.Badge>}
+          /></li>
+          {models && <li><ui.ItemRow title={modelSummary} /></li>}
+          {missingCurrentModel && <li><ui.ItemRow title={text.modelUnavailable} badge={<ui.Badge variant="warning">{text.badges.model}</ui.Badge>} /></li>}
+          {warnings.map(warning => <li key={warning}><ui.ItemRow title={warning} badge={<ui.Badge variant="warning">{text.badges.notice}</ui.Badge>} /></li>)}
         </ul>
       </div>
-      {check.state === "failed" && <p role="alert" className="error">{text.checkFailed}</p>}
-      <div className="row">
-        <ui.Button onClick={refresh} disabled={blocked || check.state === "checking"}>{text.check}</ui.Button>
-      </div>
-    </ui.SettingsSection>
+      {check.state === "failed" && <div className="ui-bounded-footer"><span role="alert" className="error">{text.checkFailed}</span></div>}
+    </ui.SectionPanel>
   );
 }
 
@@ -201,12 +212,9 @@ export default ui.defineChronaPage(function PiSettings() {
 
   if (!form || !effective) return readFailed ? (
     <ui.PageShell width="narrow">
-      <p role="alert" className="error">{text.loadFailed}</p>
-      <div className="row">
-        <ui.Button onClick={() => setReadAttempt(value => value + 1)}>{text.retryLoad}</ui.Button>
-      </div>
+      <ui.Alert>{text.loadFailed} <ui.Button size="xs" onClick={() => setReadAttempt(value => value + 1)}>{text.retryLoad}</ui.Button></ui.Alert>
     </ui.PageShell>
-  ) : <p role="status">{text.loading}</p>;
+  ) : <ui.PageShell width="narrow"><ui.StatusBanner title={text.loading} /></ui.PageShell>;
 
   function change<K extends keyof Form>(key: K, value: Form[K]) {
     setDraft(current => ({ ...(current ?? policy!.form), [key]: value }));
@@ -239,11 +247,11 @@ export default ui.defineChronaPage(function PiSettings() {
   const saveError = save === "invalid" || save === "saveFailed" || save === "clearFailed";
   return (
     <ui.PageShell width="narrow">
-      <ui.Stack>
-        <ui.SettingsSection title={text.execution} description={text.scope}>
-          <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-            <ui.FieldGroup.Root className="ui-stack">
-            <div>
+      <ui.PageHeader level={2} title={text.execution} description={text.scope} />
+      <ui.SectionPanel title={text.execution}>
+        <form className="ui-stack" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <ui.FieldGroup.Root className="ui-stack">
+            <div className="ui-stack">
               <ui.Input
                 label={text.profile} name="profile" value={form.profile} disabled={saving}
                 aria-invalid={save === "invalidDirectory" || undefined}
@@ -254,7 +262,7 @@ export default ui.defineChronaPage(function PiSettings() {
               {save === "invalidDirectory" && <p id="pi-profile-error" role="alert" className="error">{text.invalidDirectory}</p>}
               <p id="pi-profile-current" className="muted">{text.current(effective.profile, sourceLabel(text, effective.profileSource))}</p>
             </div>
-            <div>
+            <div className="ui-stack">
               <ui.Input
                 label={text.model} name="model" value={form.model} disabled={saving}
                 aria-describedby="pi-model-current" onChange={event => change("model", event.target.value)}
@@ -265,7 +273,7 @@ export default ui.defineChronaPage(function PiSettings() {
               />
               <p id="pi-model-current" className="muted">{text.current(effective.model, sourceLabel(text, effective.modelSource))}</p>
             </div>
-            <div>
+            <div className="ui-stack">
               <ui.Select
                 label={text.thinking} name="thinking" value={form.thinking} disabled={saving}
                 options={[{ value: "", label: text.inherit }, ...Object.entries(text.levels).map(([value, label]) => ({ value, label }))]}
@@ -273,19 +281,20 @@ export default ui.defineChronaPage(function PiSettings() {
               />
               <p id="pi-thinking-current" className="muted">{text.current(effective.thinking ? text.levels[effective.thinking] : null, sourceLabel(text, effective.thinkingSource))}</p>
             </div>
-            <div>
-              <div className="row">
-                <ui.Button type="submit" variant="primary" disabled={saving}>{text.save}</ui.Button>
-                <ui.Button disabled={saving} onClick={() => void submit(true)}>{text.clear}</ui.Button>
+            <div className="ui-sticky-form-bar">
+              <div>
+                {saveError && <p role="alert" className="error">{text[save]}</p>}
+                <div role="status" className="muted">{save === "saving" || save === "clearing" || save === "saved" || save === "cleared" ? text[save] : null}</div>
               </div>
-              {saveError && <p role="alert" className="error">{text[save]}</p>}
-              <div role="status">{save === "saving" || save === "clearing" || save === "saved" || save === "cleared" ? text[save] : null}</div>
+              <div className="row">
+                <ui.Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void submit(true)}>{text.clear}</ui.Button>
+                <ui.Button type="submit" size="sm" variant="primary" disabled={saving}>{text.save}</ui.Button>
+              </div>
             </div>
-            </ui.FieldGroup.Root>
-          </form>
-        </ui.SettingsSection>
-        <Checks check={check} effective={effective} blocked={saving} refresh={() => setCheckAttempt(value => value + 1)} text={text} />
-      </ui.Stack>
+          </ui.FieldGroup.Root>
+        </form>
+      </ui.SectionPanel>
+      <Checks check={check} effective={effective} blocked={saving} refresh={() => setCheckAttempt(value => value + 1)} text={text} />
     </ui.PageShell>
   );
 });

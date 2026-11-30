@@ -1,5 +1,5 @@
 // @bun
-// ../chrona-module-web/runtime-map.ts
+// runtime-map.ts
 var runtimeImports = {
   react: "/runtime/react.js",
   "react/jsx-runtime": "/runtime/jsx-runtime.js",
@@ -13,7 +13,10 @@ var importMap = JSON.stringify({ imports: runtimeImports });
 var inlineReact = /__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE|reconcilerVersion/;
 var pageSourceLimit = 256 * 1024;
 
-// ../chrona-module-web/sdk/build-page.ts
+// sdk/build-page.ts
+var customCssLimit = 6 * 1024;
+var rawColorPattern = /#[0-9a-f]{3,8}(?![\da-z_-])|\b(?:rgba?|hsla?)\s*\(/i;
+var tinyFontPattern = /font-size\s*:\s*(?:(?:[0-9]|1[01])(?:\.\d+)?px|0?\.[0-6]\d*rem)\b/i;
 async function buildChronaPage({ entry, module, css }) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(module))
     throw new Error("Invalid Chrona module name");
@@ -37,7 +40,15 @@ async function buildChronaPage({ entry, module, css }) {
   if (styles.some((style) => /@import\b/i.test(style)))
     throw new Error("Bundle CSS imports before scoping");
   const stylesheet = styles.join(`
-`);
+`).trim();
+  if (stylesheet) {
+    if (Buffer.byteLength(stylesheet) > customCssLimit)
+      throw new Error("Custom page CSS exceeds 6 KiB; compose @chrona/web-ui slot components instead");
+    if (rawColorPattern.test(stylesheet))
+      throw new Error("Custom page CSS must use semantic var(--*) tokens instead of hard-coded colors");
+    if (tinyFontPattern.test(stylesheet))
+      throw new Error("Custom page CSS must keep font-size >= 12px (0.75rem)");
+  }
   if (Buffer.byteLength(javascript) + Buffer.byteLength(stylesheet) > pageSourceLimit)
     throw new Error("Page exceeds 256 KiB");
   return { javascript, ...stylesheet ? { css: stylesheet } : {} };
