@@ -35,7 +35,6 @@
     "application.bun.test.ts",
     "application.ts",
     "browser.ts",
-    "build-page.js",
     "build-ui.ts",
     "build.ts",
     "bun.lock",
@@ -90,11 +89,11 @@
     },
     {
       "path": "runtime.js",
-      "sha256": "d5effc0a5c5dcf17bbe795a5ae8de52f9f7d709a7457129f51b0aa0befe7e9bf"
+      "sha256": "436e843013397a930787f206f2dd86396948fc1bd6c2b316ae8867c19b85b5c3"
     },
     {
       "path": "test.js",
-      "sha256": "db262fd8e3292415224c60f480972c9365f6d7675d7b8bc66e500d220d3d7da0"
+      "sha256": "cc4f5d5bada64327d303df42ef298a2fb32c22bbfb3c952e269ccf830c52af37"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",
@@ -105,7 +104,7 @@
     "commands": [
       "bun build.ts"
     ],
-    "toolchain": "Bun 1.4.2",
+    "toolchain": "Bun 1.4.4",
     "target": "bun"
   }
 }
