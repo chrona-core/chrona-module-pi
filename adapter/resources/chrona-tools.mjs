@@ -1,4 +1,4 @@
-// adapter/resources/chrona-tools.ts
+// ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
 import { randomUUID } from "node:crypto";
 
 // ../Chrona/packages/app-sdk/transport.ts
@@ -137,7 +137,7 @@ function connectLoopbackChannel({ endpoint, token, onMessage, onDisconnect }) {
   };
 }
 
-// adapter/resources/chrona-tools.ts
+// ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
 async function chrona_tools_default(pi) {
   const endpoint = process.env.CHRONA_TOOL_CHANNEL, token = process.env.CHRONA_TOOL_CHANNEL_TOKEN;
   if (!endpoint || !token)

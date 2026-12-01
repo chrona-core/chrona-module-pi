@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createConfiguration } from "./configuration";
-import { settingsRegistration, SETTINGS_PAGE } from "./settings-page";
 
 const directories: string[] = [];
 const inherited = { HOME: process.env.HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR };
@@ -63,15 +62,6 @@ test("persisted corruption is explicit and does not silently restore defaults", 
   const f = await setup(); await f.configuration.configure({ config: { model: "owner/model" } });
   await writeFile(join(f.data, "configuration.json"), '{"config":{"model":"tampered/model"},"revision":"bad"}');
   await expect(f.configuration.snapshot()).rejects.toMatchObject({ code: "invalid" });
-});
-test("settings page registers ordinary owner tools and retries rejected registration", async () => {
-  const attempts: unknown[] = []; const registration = settingsRegistration(async (target, args) => { attempts.push({ target, args }); return attempts.length === 1 ? { error: "not ready" } : {}; });
-  await registration.refresh(); expect(attempts).toHaveLength(0);
-  await registration.activate(); await registration.refresh(); await registration.refresh();
-  expect(attempts).toHaveLength(2); expect(attempts[1]).toEqual({ target: "web.page-set", args: SETTINGS_PAGE });
-  expect(SETTINGS_PAGE.tools[0]).toBe("configure"); expect(SETTINGS_PAGE.tools[1]).toBe("models");
-  expect(SETTINGS_PAGE.tools).toEqual(["configure", "models"]);
-  expect(SETTINGS_PAGE.javascript).toContain("settings_save_failed");
 });
 test("advertised revision archives survive settings changes, source mutations and restart without secrets", async () => {
   const f = await setup(), original = await f.configuration.archive();

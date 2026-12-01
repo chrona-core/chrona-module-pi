@@ -1,4 +1,5 @@
-import { inspectPiLaunch, listPiModels, piLaunchConfig } from "./adapter/src/index";
+import { effectiveSchema, modelSchema, profileSourceSchema, safeId, type LaunchConfiguration } from "../chrona-provider-kit/src/drivers/pi/configuration-schema";
+import { inspectPiLaunch, listPiModels, piLaunchConfig } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, realpath, stat } from "node:fs/promises";
@@ -6,16 +7,11 @@ import { homedir } from "node:os";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 import { z } from "zod";
 import { THINKING_LEVELS } from "@chrona/contracts/steward";
-import type { PiProviderOptions } from "./adapter/src/index";
-import { transcriptRedactor } from "./adapter/src/transcript-redaction";
+import type { PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { writeJournal } from "./journal";
 
-export { THINKING_LEVELS };
+export { modelSchema, THINKING_LEVELS };
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
-// Reject text/URLs/credential assignments rather than returning arbitrary profile strings.
-const safeId = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,249}$/.test(value)
-  && !value.includes("://") && transcriptRedactor()(value, 500) === value;
-export const modelSchema = z.string().trim().min(1).max(500).refine(value => value.split("/").every(safeId), "Invalid model ID");
 export const configurationSchema = z.object({
   profile: z.string().min(1).max(4096).refine(value => isAbsolute(value) && normalize(value) === value && !Array.from(value).some(character => character.charCodeAt(0) < 32), "Use a canonical absolute directory").optional(),
   model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(),
@@ -23,13 +19,6 @@ export const configurationSchema = z.object({
 export const configurationFormSchema = z.object({ profile: z.string().trim().max(4096), model: z.string().trim().max(500), thinking: z.enum(["", ...THINKING_LEVELS]) }).strict();
 export const configureInput = z.object({ config: configurationSchema.optional(), clear: z.boolean().optional(), view: z.boolean().optional(), form: configurationFormSchema.optional() }).strict()
   .refine(value => [value.config !== undefined, value.clear === true, value.form !== undefined].filter(Boolean).length <= 1, "Choose config, form or clear");
-const sourceSchema = z.enum(["configuration", "host", "profile", "pi-default"]);
-const profileSourceSchema = z.enum(["configuration", "host.agentDir", "env.PI_CODING_AGENT_DIR", "default.HOME/.pi/agent"]);
-export const effectiveSchema = z.object({
-  profile: z.string(), profileSource: profileSourceSchema, profileStatus: z.enum(["available", "unavailable"]),
-  model: z.string().nullable(), modelSource: sourceSchema, thinking: z.enum(THINKING_LEVELS).nullable(), thinkingSource: sourceSchema,
-  warnings: z.array(z.string()),
-}).strict();
 export const configureOutput = z.object({ config: configurationSchema, revision: z.string(), effective: effectiveSchema, form: configurationFormSchema }).strict();
 export const modelsInput = z.object({}).strict();
 export const modelsOutput = z.object({
@@ -42,11 +31,6 @@ export const modelsOutput = z.object({
 export type Configuration = z.infer<typeof configurationSchema>;
 export type ConfigurationView = z.infer<typeof configureOutput>;
 export type ConfigurationSnapshot = ConfigurationView & { options: PiProviderOptions & { thinking?: ThinkingLevel } };
-export const launchConfigurationSchema = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/), configurationRevision: z.string().regex(/^[a-f0-9]{64}$/), effective: effectiveSchema.omit({ warnings: true }).extend({
-  modelSource: z.enum(["configuration", "host", "profile", "pi-default", "run", "kernel"]),
-  thinkingSource: z.enum(["configuration", "host", "profile", "pi-default", "run"]),
-}) }).strict();
-export type LaunchConfiguration = z.infer<typeof launchConfigurationSchema>;
 /** Non-secret configuration identity retained beside the process claim. */
 export function launchConfiguration(snapshot: ConfigurationSnapshot, overrides: { model?: string; thinking?: ThinkingLevel }, pinnedModel?: string): LaunchConfiguration {
   const { warnings: _warnings, ...effective } = snapshot.effective;

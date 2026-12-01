@@ -3,8 +3,7 @@ import { mock } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProviderRunInput } from "@chrona/contracts/steward";
-import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "./adapter/src/pi-transcript";
-import { SETTINGS_PAGE } from "./settings-page";
+import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "../chrona-provider-kit/src/drivers/pi/adapter/pi-transcript";
 
 type Trigger = { id: string; args: Record<string, unknown>; caller?: { kind: string }; call?: { id: string } };
 let tool!: (value: Trigger) => Promise<{ result: unknown }>, activated!: () => Promise<unknown>, disconnect!: () => void;
@@ -15,7 +14,7 @@ class ModelError extends Error { constructor(readonly code: string, message: str
 mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependencies: { web: "web-module-id" }, async call(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; } },
   on(name: string, callback: typeof tool & typeof activated) { if (name === "tool") tool = callback; if (name === "activated") activated = callback; }, onDisconnect(callback: () => void) { disconnect = callback; },
 }));
-mock.module("./adapter/src/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
+mock.module("../chrona-provider-kit/src/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
   async inspectPiLaunch() { return null; },
   async listPiModels() { return ["fixture/available"]; },
   async piModelCatalog() { return { defaultModel: null, models: [], nextCursor: null }; },
@@ -45,9 +44,6 @@ if (scenario === "invalid") {
   await import("./runtime");
   assert.equal(process.env.OPENAI_API_KEY, "fixture-only-credential"); assert.equal(process.env.CHRONA_UNSAFE_CARRIER, undefined);
   await activated(); assert.equal(calls[0]!.target, "agent.register");
-  assert.deepEqual(calls[1]!.target, { moduleId: "web-module-id", tool: "page-set" });
-  assert.equal(calls[1]!.args.css, SETTINGS_PAGE.css);
-  assert.ok(calls[1]!.args.javascript === SETTINGS_PAGE.javascript, "Runtime registers the current Pi settings bundle");
   for (const id of ["health", "start", "status", "inject", "abort", "release", "native", "transcript", "complete"]) await assert.rejects(tool({ id, args: {}, caller: { kind: "module" }, call: { id: "consumer-call" } }), { code: "forbidden" });
   assert.equal(configurations.length, 0);
   const models = await tool({ id: "models", args: {}, caller: { kind: "owner" }, call: { id: "owner-call" } });

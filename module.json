@@ -2,35 +2,10 @@
   "name": "pi",
   "description": "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
   "entry": "index.ts",
-  "keepAlive": true,
-  "activated": true,
-  "uses": [
-    "agent.register",
-    "runtime-callback.event",
-    "tool-delegation.invoke",
-    "web.page-set"
-  ],
-  "effects": [
-    "network"
-  ],
-  "data": {
-    "schema": 1
-  },
-  "tests": [
-    "test-entry.ts"
-  ],
   "tools": [
     {
       "name": "health",
       "description": "Pi health: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
-      "parameters": {
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
       "output": {
         "type": "object",
         "required": [
@@ -65,14 +40,33 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "start",
       "description": "Pi start: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
+      "output": {
+        "type": "object",
+        "required": [
+          "operationId"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -270,36 +264,15 @@
           "callbacks"
         ]
       },
-      "output": {
-        "type": "object",
-        "required": [
-          "operationId"
-        ],
-        "properties": {
-          "operationId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      }
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "status",
       "description": "Pi status: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "operationId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "operationId"
-        ]
-      },
       "output": {
         "type": "object",
         "required": [
@@ -393,14 +366,40 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId"
+        ]
+      },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "inject",
       "description": "Pi inject: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
+      "output": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -435,37 +434,15 @@
           "message"
         ]
       },
-      "output": {
-        "type": "object",
-        "required": [
-          "accepted"
-        ],
-        "properties": {
-          "accepted": {
-            "type": "boolean",
-            "const": true
-          }
-        },
-        "additionalProperties": false
-      }
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "abort",
       "description": "Pi abort: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "operationId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "operationId"
-        ]
-      },
       "output": {
         "type": "object",
         "required": [
@@ -478,14 +455,7 @@
           }
         },
         "additionalProperties": false
-      }
-    },
-    {
-      "name": "release",
-      "description": "Pi release: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -497,6 +467,15 @@
           "operationId"
         ]
       },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
+    },
+    {
+      "name": "release",
+      "description": "Pi release: kernel-bound provider endpoint",
       "output": {
         "type": "object",
         "required": [
@@ -509,44 +488,129 @@
           }
         },
         "additionalProperties": false
-      }
-    },
-    {
-      "name": "transcript",
-      "description": "Pi transcript: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
-      "readOnly": true,
+      },
       "parameters": {
         "type": "object",
         "properties": {
-          "sessionDir": {
-            "type": "string"
-          },
-          "limit": {
-            "type": "number"
-          },
-          "runId": {
-            "type": "string"
-          },
-          "page": {
-            "type": "boolean"
-          },
-          "cursor": {
+          "operationId": {
             "type": "string"
           }
         },
         "required": [
-          "sessionDir",
-          "limit"
+          "operationId"
         ]
       },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
+    },
+    {
+      "name": "transcript",
+      "description": "Pi transcript: kernel-bound provider endpoint",
       "output": {
         "anyOf": [
           {
             "type": "array",
-            "items": {}
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "kind",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "partial": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "kind",
+                    "tool",
+                    "args"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "tool"
+                    },
+                    "callId": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "args": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "kind",
+                    "tool",
+                    "text",
+                    "error"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "result"
+                    },
+                    "callId": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
           {
             "type": "object",
@@ -558,7 +622,104 @@
             "properties": {
               "items": {
                 "type": "array",
-                "items": {}
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "kind",
+                        "text"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "const": "text"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "partial": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "kind",
+                        "tool",
+                        "args"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "const": "tool"
+                        },
+                        "callId": {
+                          "type": "string"
+                        },
+                        "tool": {
+                          "type": "string"
+                        },
+                        "args": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "kind",
+                        "tool",
+                        "text",
+                        "error"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "const": "result"
+                        },
+                        "callId": {
+                          "type": "string"
+                        },
+                        "tool": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
               },
               "nextCursor": {
                 "anyOf": [
@@ -609,15 +770,62 @@
             "additionalProperties": false
           }
         ]
-      }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sessionDir": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "page": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionDir",
+          "limit"
+        ]
+      },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "readOnly": true,
+      "policy": "allow"
     },
     {
       "name": "inspect",
       "description": "Pi inspect: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
-      "readOnly": true,
+      "output": {
+        "type": "object",
+        "required": [
+          "query",
+          "version",
+          "data"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -645,34 +853,29 @@
           "version"
         ]
       },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "readOnly": true,
+      "policy": "allow"
+    },
+    {
+      "name": "native",
+      "description": "Pi native: kernel-bound provider endpoint",
       "output": {
         "type": "object",
         "required": [
-          "query",
-          "version",
-          "data"
+          "response"
         ],
         "properties": {
-          "query": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer"
-          },
-          "data": {
+          "response": {
             "type": "object",
             "additionalProperties": true
           }
         },
         "additionalProperties": false
-      }
-    },
-    {
-      "name": "native",
-      "description": "Pi native: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -691,26 +894,27 @@
           "request"
         ]
       },
-      "output": {
-        "type": "object",
-        "required": [
-          "response"
-        ],
-        "properties": {
-          "response": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        },
-        "additionalProperties": false
-      }
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "complete",
       "description": "Pi complete: kernel-bound provider endpoint",
-      "visibility": [
-        "kernel"
-      ],
+      "output": {
+        "type": "object",
+        "required": [
+          "operationId"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "parameters": {
         "type": "object",
         "properties": {
@@ -754,60 +958,85 @@
           "maxOutputTokens"
         ]
       },
+      "visibility": [
+        "kernel"
+      ],
+      "idempotent": false,
+      "policy": "allow"
+    },
+    {
+      "name": "settings",
+      "description": "读取或保存 Pi 声明式设置",
       "output": {
         "type": "object",
         "required": [
-          "operationId"
+          "version",
+          "sections",
+          "values",
+          "banners"
         ],
         "properties": {
-          "operationId": {
-            "type": "string"
+          "version": {
+            "type": "number",
+            "const": 1
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "values": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tone",
+                "text"
+              ],
+              "properties": {
+                "tone": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
-      }
-    },
-    {
-      "name": "configure",
-      "description": "读取或替换当前用户的 Pi 配置目录、模型和思考强度",
-      "visibility": [
-        "owner"
-      ],
+      },
       "parameters": {
         "type": "object",
         "properties": {
-          "config": {
-            "type": "object",
-            "properties": {
-              "profile": {
-                "type": "string"
-              },
-              "model": {
-                "type": "string"
-              },
-              "thinking": {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max"
-                ]
-              }
-            },
-            "required": [],
-            "additionalProperties": false
+          "action": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
           },
-          "clear": {
-            "type": "boolean"
-          },
-          "view": {
-            "type": "boolean"
-          },
-          "form": {
+          "values": {
             "type": "object",
             "properties": {
               "profile": {
@@ -830,16 +1059,21 @@
                 ]
               }
             },
-            "required": [
-              "profile",
-              "model",
-              "thinking"
-            ],
+            "required": [],
             "additionalProperties": false
           }
         },
         "required": []
       },
+      "visibility": [
+        "owner"
+      ],
+      "idempotent": false,
+      "policy": "allow"
+    },
+    {
+      "name": "configure",
+      "description": "读取或替换当前用户的 Pi 配置目录、模型和思考强度",
       "output": {
         "type": "object",
         "required": [
@@ -992,19 +1226,83 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "thinking": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "clear": {
+            "type": "boolean"
+          },
+          "view": {
+            "type": "boolean"
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "thinking": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              }
+            },
+            "required": [
+              "profile",
+              "model",
+              "thinking"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": []
+      },
+      "visibility": [
+        "owner"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     },
     {
       "name": "models",
       "description": "从所选本地 Pi 配置发现模型选项，不调用模型",
-      "visibility": [
-        "owner"
-      ],
-      "parameters": {
-        "type": "object",
-        "properties": {},
-        "required": []
-      },
       "output": {
         "type": "object",
         "required": [
@@ -1103,7 +1401,38 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "visibility": [
+        "owner"
+      ],
+      "idempotent": false,
+      "policy": "allow"
     }
+  ],
+  "keepAlive": true,
+  "activated": true,
+  "content": false,
+  "uses": [
+    "agent.register",
+    "runtime-callback.event",
+    "tool-delegation.invoke"
+  ],
+  "scopes": [],
+  "packages": [],
+  "secrets": [],
+  "effects": [
+    "network"
+  ],
+  "params": {},
+  "data": {
+    "schema": 1
+  },
+  "tests": [
+    "test-entry.ts"
   ]
 }

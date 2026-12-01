@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPiHostConfiguration } from "./host";
-import { createPiProvider } from "./adapter/src/pi-provider";
+import { createPiProvider } from "../chrona-provider-kit/src/drivers/pi/adapter/pi-provider";
 
 test("Pi loads without a kernel HTTP URL", async () => {
   const data = await mkdtemp(join(tmpdir(), "pi-host-unconfigured-"));

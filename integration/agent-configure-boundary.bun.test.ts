@@ -33,7 +33,7 @@ test("ordinary Pi settings validate replacement, clear overrides and re-register
     expect(await configure({})).toEqual(configured);
     expect(await configure({ clear: true })).toMatchObject({ config: {}, revision: initial.revision });
     const provider = await f.ports.db.agentProvider.findUniqueOrThrow({ where: { workspaceId_id: { workspaceId: f.workspaceId, id: "pi" } } });
-    expect(provider.declaration).toMatchObject({ configuration: { tool: "configure", revision: initial.revision } });
+    expect(provider.declaration).toMatchObject({ configuration: { tool: "settings", revision: initial.revision } });
     expect(await f.ports.db.moduleCall.count({ where: { method: "model" } })).toBe(0);
     expect(await f.ports.db.providerLaunch.count()).toBe(0);
   } finally { await f.close(); }

@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { hostname, homedir, platform } from "node:os";
+import { createDirectoryBrowser } from "../chrona-provider-kit/src/transport/directories";
+import { directoryArgs } from "../chrona-provider-kit/src/transport/remote-protocol";
+import { ProviderError } from "../chrona-provider-kit/src/shell/operations";
 import { z } from "zod";
 import { providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
-import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "./adapter/src/index";
+import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
-import { createConfiguration, launchConfiguration, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
+import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
-import { toolSchemas, isTool, runOptionsSchema, type ToolName } from "./schema";
-import { settingsRegistration } from "./settings-page";
+import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
 
 import { createRegistration } from "./registration";
 export { REGISTRATION } from "./registration";
@@ -17,7 +20,7 @@ export type ApplicationInput = {
   call(target: string, args: Record<string, unknown>): Promise<unknown>;
 };
 function authorize(name: ToolName, caller: { kind: string } | undefined, callId: string | undefined) {
-  if (name === "configure" || name === "models") {
+  if (name === "settings" || name === "configure" || name === "models") {
     // The ordinary router admits owner-authority modules to owner-visible tools.
     // A live call receipt is mandatory; no privileged agent-admit callback exists.
     if (!callId || !caller || !["owner", "module"].includes(caller.kind)) throw new PiError("forbidden", "Pi configuration requires an admitted owner call");
@@ -34,7 +37,7 @@ function completionReady(snapshot: ConfigurationSnapshot, provider: ProviderAdap
 }
 export function createPiApplication({ data, options, createProvider, call }: ApplicationInput) {
   const configuration = createConfiguration(data, options);
-  const settings = settingsRegistration(call), registration = createRegistration(configuration, call);
+  const registration = createRegistration(configuration, call);
   async function event(callbackId: string, value: RuntimeEvent) {
     return call("runtime-callback.event", { callbackId, event: runtimeEventSchema.parse(value) });
   }
@@ -116,6 +119,25 @@ export function createPiApplication({ data, options, createProvider, call }: App
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
     }
+    if ((query === "environment" || query === "directories") && version === 1 && !operationId) {
+      const snapshot = await configuration.snapshot(configurationRevision);
+      try {
+        const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
+          if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
+          throw error;
+        });
+        if (query === "directories") {
+          const { path, includeHidden } = directoryArgs.parse(args);
+          return { query, version, data: await browser.list(path, includeHidden) };
+        }
+        z.strictObject({}).parse(args);
+        return { query, version, data: { locality: "local", hostId: "local", hostName: hostname(), driver: "pi",
+          driverLabel: "Pi", platform: platform(), homeDir: browser.homeDir, defaultCwd: browser.defaultCwd, directoryPolicy: browser.policy } };
+      } catch (error) {
+        if (error instanceof ProviderError) throw new PiError(error.code, error.message);
+        throw error;
+      }
+    }
     if (query === "models" && version === 1 && !operationId) {
       const { cursor } = z.strictObject({ cursor: z.string().min(1).max(600).optional() }).parse(args);
       const snapshot = await configuration.snapshot(configurationRevision);
@@ -138,7 +160,18 @@ export function createPiApplication({ data, options, createProvider, call }: App
     authorize(name, caller, callId);
     const args = toolSchemas[name][0].parse(raw);
     let result: unknown;
-    if (name === "configure") result = await registration.configure(args);
+    if (name === "settings") {
+      const { action, values } = settingsInput.parse(args);
+      const current = await registration.configure({ view: true });
+      const configured = action === "write" ? await registration.configure({ form: { ...current.form, ...values } }) : current;
+      const models = await configuration.models();
+      result = { version: 1, banners: [{ tone: "info", text: `配置目录来源 ${configured.effective.profileSource} · Pi CLI ${models.executable}` }, ...[...new Set([...configured.effective.warnings, ...models.warnings])].map(text => ({ tone: "warning", text }))],
+        sections: [{ id: "pi", title: "Pi 本地配置", fields: [
+          { key: "profile", kind: "string", label: "配置目录", monospace: true, placeholder: configured.effective.profile },
+          { key: "model", kind: "select", label: "默认模型", allowCustom: true, options: models.options, placeholder: configured.effective.model ?? undefined },
+          { key: "thinking", kind: "select", label: "思考强度", options: THINKING_LEVELS.map(value => ({ value, label: value })) },
+        ] }], values: configured.form };
+    } else if (name === "configure") result = await registration.configure(args);
     else if (name === "models") result = await configuration.models();
     else if (name === "inspect") result = await query(args as z.infer<typeof providerInspectInput>);
     else if (name === "start") result = await operations.start(args);
@@ -150,8 +183,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (name === "transcript" && Buffer.byteLength(JSON.stringify(parsed)) > PI_TRANSCRIPT_MAX_BYTES) throw Object.assign(new Error("Pi transcript exceeds its reply bound"), { code: "too_large" });
     return parsed;
   }
-  async function activate() { await registration.activate(); await settings.activate(); return {}; }
-  async function refreshSettings() { await registration.refresh(); await settings.refresh(); }
+  async function activate() { await registration.activate(); return {}; }
+  async function refreshSettings() { await registration.refresh(); }
   async function stop() { await operations.stop(); }
   return { handle, activate, refreshSettings, stop };
 }

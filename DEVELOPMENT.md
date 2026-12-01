@@ -8,4 +8,4 @@
 
 `expectedVersion` 默认是 `1.5.2`。支持原生工具搜索的 Pi 按 Chrona 模块分组延迟加载 Run 工具。显式固定 `0.85.0` 时，工具直接注册。
 
-`adapter/src/transcript-redaction.ts` 私有实现 transcript 截断前脱敏，复用通用日志文本脱敏原语；测试也归本应用。
+Provider Kit 的 `src/drivers/pi/adapter/transcript-redaction.ts` 实现 transcript 截断前脱敏，复用通用日志文本脱敏原语。Pi 本地模块和远端 Daemon 共用同一份适配器与 `chrona-tools` 扩展源码。

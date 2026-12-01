@@ -2,40 +2,11 @@
   "schema": 1,
   "source": [
     "acceptance/steward-model.ts",
-    "adapter/LICENSE",
     "adapter/resources/browser-tools.ts",
-    "adapter/resources/chrona-tools.ts",
-    "adapter/src/browser-tools.bun.test.ts",
-    "adapter/src/index.ts",
-    "adapter/src/pi-bridge.bun.test.ts",
-    "adapter/src/pi-completion.bun.test.ts",
-    "adapter/src/pi-completion.ts",
-    "adapter/src/pi-events.bun.test.ts",
-    "adapter/src/pi-events.ts",
-    "adapter/src/pi-launch.bun.test.ts",
-    "adapter/src/pi-launch.ts",
-    "adapter/src/pi-lifecycle.bun.test.ts",
-    "adapter/src/pi-model-catalog.ts",
-    "adapter/src/pi-native.bun.test.ts",
-    "adapter/src/pi-native.ts",
-    "adapter/src/pi-process.bun.test.ts",
-    "adapter/src/pi-process.fixture.ts",
-    "adapter/src/pi-process.ts",
-    "adapter/src/pi-provider.bun.test.ts",
-    "adapter/src/pi-provider.ts",
-    "adapter/src/pi-resources.bun.test.ts",
-    "adapter/src/pi-resources.ts",
-    "adapter/src/pi-retry.bun.test.ts",
-    "adapter/src/pi-session-resume.bun.test.ts",
-    "adapter/src/pi-session-resume.ts",
-    "adapter/src/pi-transcript.bun.test.ts",
-    "adapter/src/pi-transcript.ts",
-    "adapter/src/transcript-redaction.bun.test.ts",
-    "adapter/src/transcript-redaction.ts",
     "application.bun.test.ts",
     "application.ts",
+    "browser-tools.bun.test.ts",
     "browser.ts",
-    "build-ui.ts",
     "build.ts",
     "bun.lock",
     "completions.bun.test.ts",
@@ -74,9 +45,6 @@
     "runtime.fixture.ts",
     "runtime.ts",
     "schema.ts",
-    "settings-bundle.js",
-    "settings-page.ts",
-    "settings-ui.tsx",
     "test-entry.ts",
     "test.ts",
     "transcript-sdk.bun.test.ts",
@@ -85,15 +53,15 @@
   "artifacts": [
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "e31f16b75a098c7636ef74ae2bbd54ce18e298924156896e07dabd6fb17b3c7a"
+      "sha256": "df6af90cb5fbcdc6347def57ba36779a9add8edb75dae496bb792e8646c49351"
     },
     {
       "path": "runtime.js",
-      "sha256": "436e843013397a930787f206f2dd86396948fc1bd6c2b316ae8867c19b85b5c3"
+      "sha256": "cdc24b7ea73bb3cf30b4c394e79d9fa9c7e03b986c03c9ac4d915c7a8920eb33"
     },
     {
       "path": "test.js",
-      "sha256": "cc4f5d5bada64327d303df42ef298a2fb32c22bbfb3c952e269ccf830c52af37"
+      "sha256": "f072d379a931f9df429b3d002cca857157a7e14cce079d56778577d7e4269742"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

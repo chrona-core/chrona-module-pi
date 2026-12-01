@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import browserTools from "../resources/browser-tools";
+import browserTools from "./adapter/resources/browser-tools";
 
 type Tool = Parameters<Parameters<typeof browserTools>[0]["registerTool"]>[0];
 const cleanups: (() => Promise<unknown> | void)[] = [];

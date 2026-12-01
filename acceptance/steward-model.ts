@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPiCompletion } from "../adapter/src/index";
+import { createPiCompletion } from "../../chrona-provider-kit/src/drivers/pi/adapter/index";
 
 // Opt-in manual acceptance, never part of automated tests. Use a dedicated private
 // Pi profile and the verified binary; no tools, production data or external actions.

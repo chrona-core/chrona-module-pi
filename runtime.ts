@@ -1,5 +1,5 @@
 import { chrona, on, onDisconnect, ModelError, type CallTarget } from "chrona";
-import { createPiSessions } from "./adapter/src/index";
+import { createPiDriver } from "../chrona-provider-kit/src/drivers/pi";
 import { createPiApplication, publicError } from "./application";
 import { createBrowsers } from "./browser";
 import { readPiHostConfiguration } from "./host";
@@ -11,7 +11,7 @@ function target(value: string): CallTarget {
   if (!moduleId) throw new Error("Pi application dependency unavailable");
   return { moduleId, tool: value.slice(boundary + 1) };
 }
-const sessions = createPiSessions();
+const sessions = createPiDriver();
 const application = createPiApplication({ data: chrona.paths.data, options: { ...options, browsers: createBrowsers({ configured: process.env.CHRONA_STEWARD_BROWSER }) },
   createProvider: sessions.createProvider, call: (value, args) => chrona.call(target(value), args),
 });

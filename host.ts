@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PI_MODEL_ENVIRONMENT_KEYS, type PiProviderOptions } from "./adapter/src/index";
+import { PI_MODEL_ENVIRONMENT_KEYS, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { THINKING_LEVELS } from "@chrona/contracts/steward";
 import { z } from "zod";
 

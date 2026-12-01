@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { moduleManifestSchema, type AgentProviderRegistration, type ProviderRunInput } from "@chrona/contracts/steward";
-import { createPiCompletion, launchPiProcess } from "../adapter/src/index";
+import { createPiCompletion, launchPiProcess } from "../../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { agent } from "../../Chrona/packages/kernel/src/system/agent";
 import { registerAgentProvider } from "../../Chrona/packages/kernel/src/agent/agent-provider";
 import { startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
