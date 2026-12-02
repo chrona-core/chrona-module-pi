@@ -53,15 +53,15 @@
   "artifacts": [
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "df6af90cb5fbcdc6347def57ba36779a9add8edb75dae496bb792e8646c49351"
+      "sha256": "f2ba8cb12a105237bb1b748b526826e5e46c7cdc1096538efbf8ed6b4a6fbe40"
     },
     {
       "path": "runtime.js",
-      "sha256": "cdc24b7ea73bb3cf30b4c394e79d9fa9c7e03b986c03c9ac4d915c7a8920eb33"
+      "sha256": "1289c62d3ab564728cb85510af64d617167264a7539e1c501b637a8d78381444"
     },
     {
       "path": "test.js",
-      "sha256": "f072d379a931f9df429b3d002cca857157a7e14cce079d56778577d7e4269742"
+      "sha256": "1dd97317f2b2fcc98c7a3948e957d46a554963ef821bb91edac69a26ced8d5ea"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

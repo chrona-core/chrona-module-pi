@@ -1,7 +1,7 @@
 // ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
 import { randomUUID } from "node:crypto";
 
-// ../Chrona/packages/app-sdk/transport.ts
+// ../../Chrona/packages/app-sdk/transport.ts
 import { createConnection, createServer } from "node:net";
 var MAX_FRAME_BYTES = 32 * 1024 * 1024;
 var MAX_AUTH_BYTES = 1024;
@@ -137,6 +137,15 @@ function connectLoopbackChannel({ endpoint, token, onMessage, onDisconnect }) {
   };
 }
 
+// ../chrona-provider-kit/src/shell/tool-namespace.ts
+function namespaceAliases(namespaceName, toolName) {
+  const group = namespaceName.replace(/^module_/, "");
+  const aliases = [...new Set([group, group.replaceAll("_", "-")])].filter((alias) => alias !== namespaceName);
+  const prefix = `m_${group}_`;
+  const shortName = toolName?.startsWith(prefix) ? toolName.slice(prefix.length) : toolName;
+  return { aliases, shortName };
+}
+
 // ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
 async function chrona_tools_default(pi) {
   const endpoint = process.env.CHRONA_TOOL_CHANNEL, token = process.env.CHRONA_TOOL_CHANNEL_TOKEN;
@@ -191,10 +200,16 @@ async function chrona_tools_default(pi) {
   for (const { namespace, direct, minimumWaitSeconds, ...tool } of tools) {
     const properties = tool.parameters.properties;
     const addTimeout = tool.parameters.type === "object" && !tool.parameters.anyOf && !tool.parameters.oneOf && !tool.parameters.allOf && !Object.hasOwn(properties ?? {}, "timeoutSeconds");
+    const promptSnippet = tool.description.trim().split(/\r?\n/)[0].slice(0, 160);
     pi.registerTool({
       ...tool,
       label: tool.name,
-      ...deferred ? { exposure: direct ? "direct" : "deferred", namespace } : {},
+      ...promptSnippet ? { promptSnippet } : {},
+      ...deferred ? {
+        exposure: direct ? "direct" : "deferred",
+        outputSchema: {},
+        namespace: namespace && { ...namespace, aliases: namespaceAliases(namespace.name).aliases }
+      } : {},
       parameters: addTimeout ? { ...tool.parameters, properties: {
         ...properties,
         timeoutSeconds: { type: "integer", minimum: 1, maximum: 600, description: "Maximum wait in seconds (default 60)" }
@@ -218,8 +233,12 @@ async function chrona_tools_default(pi) {
         try {
           connection.send({ id, binding: run, request: { name: tool.name, args, key, ...requestedWait !== undefined ? { timeoutSeconds: requestedWait } : {} } });
           const text = JSON.stringify(await request.promise ?? null).replaceAll(token, "[redacted]");
-          return { content: [{ type: "text", text: text.length > 30000 ? `${text.slice(0, 30000)}
-[Chrona tool result truncated from ${text.length} characters. Narrow the request or read the remaining content by reference.]` : text }], details: undefined };
+          return {
+            content: [{ type: "text", text: text.length > 30000 ? `${text.slice(0, 30000)}
+[Chrona tool result truncated from ${text.length} characters. Narrow the request or read the remaining content by reference.]` : text }],
+            details: undefined,
+            ...deferred ? { structuredContent: JSON.parse(text) } : {}
+          };
         } finally {
           pending.delete(id);
           stop.removeEventListener("abort", abort);
