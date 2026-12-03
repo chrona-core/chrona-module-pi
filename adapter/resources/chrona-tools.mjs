@@ -1,7 +1,7 @@
 // ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
 import { randomUUID } from "node:crypto";
 
-// ../../Chrona/packages/app-sdk/transport.ts
+// ../Chrona/packages/app-sdk/transport.ts
 import { createConnection, createServer } from "node:net";
 var MAX_FRAME_BYTES = 32 * 1024 * 1024;
 var MAX_AUTH_BYTES = 1024;

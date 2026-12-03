@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hostname, homedir, platform } from "node:os";
 import { createDirectoryBrowser } from "../chrona-provider-kit/src/transport/directories";
+import { fileReadArgs, readBoundedFile } from "../chrona-provider-kit/src/transport/files";
 import { directoryArgs } from "../chrona-provider-kit/src/transport/remote-protocol";
 import { ProviderError } from "../chrona-provider-kit/src/shell/operations";
 import { z } from "zod";
@@ -118,6 +119,16 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (query === "context" && version === 1 && operationId) {
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
+    }
+    if (query === "file" && version === 1 && !operationId) {
+      const snapshot = await configuration.snapshot(configurationRevision);
+      try {
+        const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir());
+        return { query, version, data: await readBoundedFile(browser, fileReadArgs.parse(args)) };
+      } catch (error) {
+        if (error instanceof ProviderError) throw new PiError(error.code, error.message);
+        throw error;
+      }
     }
     if ((query === "environment" || query === "directories") && version === 1 && !operationId) {
       const snapshot = await configuration.snapshot(configurationRevision);
