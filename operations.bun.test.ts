@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { runtimeStartSchema, type ProviderAdapter, type ProviderRunInput } from "@chrona/contracts/steward";
 import { createPiOperations } from "./operations";
+import { completionInput } from "./schema";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -50,6 +51,37 @@ test("concurrent retries launch once; identity, native handle and durable releas
   const journals = await Promise.all((await readdir(join(f.data, "operations"))).map(name => readFile(join(f.data, "operations", name), "utf8")));
   expect(journals.join()).not.toContain("private-prompt"); expect(journals.join()).not.toContain("launch-private-token");
 });
+test("[PI-024] conversation and completion release shared capacity only after a confirmed outcome", async () => {
+  const f = await setup();
+  const reply = Promise.withResolvers<{ text: string; inputTokens: null; outputTokens: null }>();
+  const operations = createPiOperations(f.data, f.prepare, undefined, 1, async (input: ReturnType<typeof completionInput.parse>) => {
+    const { provider } = await f.prepare(f.request);
+    return { provider: { ...provider, complete: async () => reply.promise }, input };
+  });
+  const nextRun = { ...f.request, operationId: "next-run", runId: "run-next" };
+  const completion = { commandKey: "next-completion", prompt: "Complete this", maxOutputTokens: 10, timeoutMs: 5000 };
+  const outcome = { outcome: "finished", sessionId: null, error: null };
+  try {
+    await operations.start(f.request);
+    await operations.control("abort", { operationId: f.request.operationId });
+    expect(await operations.control("status", { operationId: f.request.operationId })).toMatchObject({ outcome: null, failure: false });
+    await expect(operations.complete(completion)).rejects.toMatchObject({ code: "capacity" });
+    f.finish();
+    expect(await terminal(operations)).toMatchObject({ operationId: f.request.operationId, outcome });
+    expect(await operations.complete(completion)).toEqual({ operationId: completion.commandKey });
+    expect(await operations.control("status", { operationId: completion.commandKey })).toMatchObject({ outcome: null, failure: false });
+    await expect(operations.start(nextRun)).rejects.toMatchObject({ code: "capacity" });
+    reply.resolve({ text: "The completion persisted", inputTokens: null, outputTokens: null });
+    expect(await terminal(operations, completion.commandKey)).toMatchObject({ operationId: completion.commandKey, outcome, completion: { text: "The completion persisted" } });
+    expect(await operations.start(nextRun)).toEqual({ operationId: nextRun.operationId });
+    expect(await operations.control("status", { operationId: f.request.operationId })).toMatchObject({ outcome });
+    expect(await operations.control("status", { operationId: completion.commandKey })).toMatchObject({ outcome });
+    expect(f.counts().starts).toBe(2);
+    f.finish(1);
+    await terminal(operations, nextRun.operationId);
+  } finally { reply.resolve({ text: "", inputTokens: null, outputTokens: null }); }
+});
+
 test("settled notification follows durable journal commit and keeps the original callback binding", async () => {
   const notification = Promise.withResolvers<unknown>();
   const f = await setup(64, async (operationId, callbacks, outcome) => {

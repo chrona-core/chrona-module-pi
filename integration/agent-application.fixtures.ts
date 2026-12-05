@@ -71,7 +71,7 @@ if(process.argv.includes('--no-session')&&process.argv.includes('--mode')&&proce
 if (process.env.CHRONA_TOOL_CHANNEL) {
   const args = process.argv.slice(2), tools = [];
   const bridge = await import(pathToFileURL(args[args.indexOf('-e')+1]).href);
-  await bridge.default({ registerTool: tool => tools.push(tool) });
+  await bridge.default({ on() {}, registerTool: tool => tools.push(tool) });
   writeFileSync('tool-definitions.json', JSON.stringify(tools));
   if (tools.length === 1 && tools[0].name === 'm_modules_list') {
     const result = await tools[0].execute('fake-pi-list', {});

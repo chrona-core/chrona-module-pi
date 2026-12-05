@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { hostname, homedir, platform } from "node:os";
 import { createDirectoryBrowser } from "../chrona-provider-kit/src/transport/directories";
-import { fileReadArgs, readBoundedFile } from "../chrona-provider-kit/src/transport/files";
+import { describePreviewPath, fileReadArgs, readBoundedFile, streamPreviewFile } from "../chrona-provider-kit/src/transport/files";
+import { createPreviewBridge, previewRequest } from "../chrona-provider-kit/src/transport/preview-bridge";
 import { directoryArgs } from "../chrona-provider-kit/src/transport/remote-protocol";
 import { ProviderError } from "../chrona-provider-kit/src/shell/operations";
 import { z } from "zod";
-import { providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
+import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
 import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
@@ -37,6 +38,7 @@ function completionReady(snapshot: ConfigurationSnapshot, provider: ProviderAdap
   return complete;
 }
 export function createPiApplication({ data, options, createProvider, call }: ApplicationInput) {
+  const previews = createPreviewBridge();
   const configuration = createConfiguration(data, options);
   const registration = createRegistration(configuration, call);
   async function event(callbackId: string, value: RuntimeEvent) {
@@ -46,6 +48,10 @@ export function createPiApplication({ data, options, createProvider, call }: App
     const { operationId: _id, configurationRevision: _revision, callbacks, deadline, ...request } = runtimeStartSchema.parse(raw);
     if (!callbacks) throw new PiError("forbidden", "Pi start requires kernel-bound callbacks");
     return { ...request, token: request.token ?? "", deadline: deadline === null ? null : new Date(deadline),
+      async beforeAgentStart() {
+        const result = await call("runtime-callback.before-agent-start", { callbackId: callbacks });
+        return z.array(agentHookContribution).max(4).parse(result);
+      },
       async callTool({ name, ...args }) {
         const tool = request.tools?.find(tool => tool.name === name);
         if (!tool) throw new PiError("forbidden", "Tool is outside the Provider Run binding");
@@ -119,6 +125,22 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (query === "context" && version === 1 && operationId) {
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
+    }
+    if (query === "preview" && version === 1 && !operationId) {
+      const input = previewRequest.parse(args);
+      return { query, version, data: previews.offer(async signal => {
+        const snapshot = await configuration.snapshot(configurationRevision);
+        const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
+          if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
+          throw error;
+        });
+        if (input.action === "content") {
+          if (!input.revision) throw new ProviderError("invalid", "File revision is required");
+          return streamPreviewFile(browser, input, input.revision, signal, input.range);
+        }
+        const entry = await describePreviewPath(browser, input);
+        return Response.json(input.action === "list" && entry.kind === "directory" ? await browser.list(entry.path, false, true) : entry);
+      }) };
     }
     if (query === "file" && version === 1 && !operationId) {
       const snapshot = await configuration.snapshot(configurationRevision);
@@ -196,7 +218,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
   }
   async function activate() { await registration.activate(); return {}; }
   async function refreshSettings() { await registration.refresh(); }
-  async function stop() { await operations.stop(); }
+  async function stop() { previews.stop(); await operations.stop(); }
   return { handle, activate, refreshSettings, stop };
 }
 

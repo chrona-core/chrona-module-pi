@@ -31,6 +31,7 @@
     "integration/host-recovery.bun.test.ts",
     "integration/local-runtime-completion.bun.test.ts",
     "integration/module-p0-contract.bun.test.ts",
+    "integration/native-hook.bun.test.ts",
     "integration/provider-fence-recovery.bun.test.ts",
     "integration/registered-run.fixtures.ts",
     "journal.ts",
@@ -53,15 +54,15 @@
   "artifacts": [
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "dfed7dd2a6293263abc9d84271de5066ad0360cdee9e9e273fde2a9a1a4061c8"
+      "sha256": "a62485218feb5167dd28d60ac3d5865783a9c3ed05f57b4b97eed069d042bba5"
     },
     {
       "path": "runtime.js",
-      "sha256": "6ff6378ec530eeabac2a54a923e0782b9ea35d160fff83ef9484f34a91241ad8"
+      "sha256": "a94e9825f53ff2975b50d5e5f38ddfd70ee00ef1840a818dc477b716e3b0e0bd"
     },
     {
       "path": "test.js",
-      "sha256": "4376d35226328f0b994dba9a7ea416067986501aa5354acaa62a9ef566ed1486"
+      "sha256": "26cac8af9475bc395282859048b3e3956d1d81259cd6fc5b5bef778eb42ea52a"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

@@ -16,7 +16,7 @@ export function manifest() {
     visibility: descriptions[name] ? "owner" : "kernel", ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}),
   } satisfies ProviderTool]));
   return providerManifest({ name: "pi", description: "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
-    entry: "index.ts", keepAlive: true, activated: true, uses: ["agent.register", "runtime-callback.event", "tool-delegation.invoke"],
+    entry: "index.ts", keepAlive: true, activated: true, uses: ["agent.register", "runtime-callback.event", "runtime-callback.before-agent-start", "tool-delegation.invoke"],
     effects: ["network"], data: { schema: 1 }, tests: ["test-entry.ts"],
   }, endpoints);
 }

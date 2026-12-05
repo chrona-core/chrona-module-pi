@@ -1420,6 +1420,7 @@
   "uses": [
     "agent.register",
     "runtime-callback.event",
+    "runtime-callback.before-agent-start",
     "tool-delegation.invoke"
   ],
   "scopes": [],

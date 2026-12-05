@@ -8,7 +8,7 @@ export const REGISTRATION = agentProviderRegisterInput.parse({
   capabilities: { conversation: true, completion: true, native: true, images: true, interactions: true, resume: true, liveTranscript: true },
   endpoints: { health: "health", start: "start", status: "status", inject: "inject", abort: "abort", release: "release", transcript: "transcript", native: "native", complete: "complete", inspect: "inspect" },
   inspections: [{ query: "models", version: 1, scope: "provider" },
-    { query: "environment", version: 1, scope: "provider" }, { query: "directories", version: 1, scope: "provider" }, { query: "file", version: 1, scope: "provider" }, { query: "context", version: 1, scope: "run" }],
+    { query: "environment", version: 1, scope: "provider" }, { query: "directories", version: 1, scope: "provider" }, { query: "file", version: 1, scope: "provider" }, { query: "preview", version: 1, scope: "provider" }, { query: "context", version: 1, scope: "run" }],
   configuration: { tool: "settings" },
 });
 /** Archive before advertising a revision; serialize writes and registration so newer settings cannot be overwritten by an older response. */
