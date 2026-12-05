@@ -4,17 +4,16 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProviderAdapter } from "@chrona/contracts/steward";
 import { createPiOperations } from "./operations";
-import { completionInput } from "./schema";
+import { completionInput, toolSchemas } from "./schema";
 import { writeJournal } from "./journal";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const args = { commandKey: "completion", prompt: "private prompt", maxOutputTokens: 10, timeoutMs: 5000 };
-type Status = { operationId: string; outcome: { outcome: string } | null; failure: boolean; completion?: unknown };
 async function settled(operations: ReturnType<typeof createPiOperations>, id = args.commandKey) {
   for (let count = 0; count < 200; count++) {
-    const status = await operations.control("status", { operationId: id }) as Status;
+    const status = toolSchemas.status[1].parse(await operations.control("status", { operationId: id }));
     if (status.outcome || status.failure) return status;
     await Bun.sleep(5);
   }
@@ -81,6 +80,35 @@ for (const failure of ["budget", "size"]) test(`closed completion exceeding its 
   const operations = f.create(); await operations.complete(args);
   expect(await settled(operations)).toMatchObject({ outcome: { outcome: "failed" } });
   await f.create().complete(args); expect(f.launches()).toBe(1);
+});
+
+test.each([
+  { code: "timeout", outcome: "timed_out" },
+  { code: "provider_error", outcome: "failed" },
+] as const)("a confirmed completion $code persists its $outcome outcome without a result", async ({ code, outcome }) => {
+  const f = await setup(async () => { throw Object.assign(new Error("synthetic backend detail"), { code, stopped: true }); });
+  const operations = f.create();
+  expect(await operations.complete(args)).toEqual({ operationId: args.commandKey });
+  const expected = { operationId: args.commandKey, outcome: { outcome, sessionId: null, error: "Pi completion stopped without a result" }, failure: false };
+  expect(await settled(operations)).toEqual(expected);
+  expect(await operations.control("release", { operationId: args.commandKey })).toEqual({ released: true });
+  const restarted = f.create();
+  expect(await restarted.complete(args)).toEqual({ operationId: args.commandKey });
+  expect(await restarted.control("status", { operationId: args.commandKey })).toEqual(expected);
+  expect(f.launches()).toBe(1);
+});
+
+test("a closed completion with an invalid reply cannot persist partial text", async () => {
+  const f = await setup(async () => ({ text: "synthetic partial text", inputTokens: -1, outputTokens: 3 }));
+  const operations = f.create();
+  await operations.complete(args);
+  expect(await settled(operations)).toEqual({ operationId: args.commandKey,
+    outcome: { outcome: "failed", sessionId: null, error: "Pi completion exceeded its result or budget bound" }, failure: false,
+  });
+  const restarted = f.create();
+  expect(await restarted.complete(args)).toEqual({ operationId: args.commandKey });
+  expect(await restarted.control("status", { operationId: args.commandKey })).not.toHaveProperty("completion");
+  expect(f.launches()).toBe(1);
 });
 
 test("legacy completion claims migrate into the common journal without replaying unresolved work", async () => {

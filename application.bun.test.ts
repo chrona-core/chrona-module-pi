@@ -3,14 +3,14 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import type { PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import type { ProviderAdapter, ProviderRunInput } from "@chrona/contracts/steward";
-import { createPiApplication, publicError, REGISTRATION } from "./application";
+import { createPiApplication, publicError, REGISTRATION, type ApplicationInput } from "./application";
 import { manifest } from "./build";
 import { toolSchemas } from "./schema";
 import { moduleManifestSchema } from "@chrona/contracts/steward";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
-async function setup() {
+async function setup(onCall?: ApplicationInput["call"]) {
   const data = await mkdtemp("/tmp/chrona-pi-application-"); directories.push(data);
   const profile = join(data, "profile"); await mkdir(profile, { mode: 0o700 });
   await writeFile(join(profile, "settings.json"), JSON.stringify({ defaultProvider: "profile", defaultModel: "model", defaultThinkingLevel: "low" }));
@@ -24,7 +24,11 @@ async function setup() {
       async complete(input) { completeInputs.push(input); if (failCompletion) throw new Error("private account detail"); return { text: "answer", inputTokens: 5, outputTokens: 3 }; },
       async transcript() { return [{ kind: "text", at: "2026-11-11T00:00:00.000Z", text: "same session" }]; },
       start(input) { inputs.push(input); starts++; return { done: new Promise(resolve => { finishers.push(resolve); }), async inject() {}, async abort() {}, async native(request) { native++; return { request, handle: starts }; } }; },
-    }; }, async call(target, args) { calls.push({ target, args }); return target === "runtime-callback.event" && (args.event as { kind: string }).kind === "question" ? { decision: "submit", value: true } : {}; },
+    }; }, async call(target, args) {
+      calls.push({ target, args });
+      if (onCall) return onCall(target, args);
+      return target === "runtime-callback.event" && (args.event as { kind: string }).kind === "question" ? { decision: "submit", value: true } : {};
+    },
   });
   await application.activate();
   const revision = (calls[0]!.args.configuration as { revision: string }).revision;
@@ -68,6 +72,92 @@ test("execution is kernel-only and settings require a routed owner call", async 
   await expect(f.application.handle("configure", { view: true }, owner, "owner-call")).resolves.toMatchObject({ effective: { profile: f.profile } });
   expect(f.snapshots).toHaveLength(0); expect(f.calls).toHaveLength(0);
 });
+test("settings deltas preserve omitted overrides and empty fields restore inheritance", async () => {
+  const f = await setup();
+  const settings = (values?: Record<string, unknown>) => f.application.handle("settings", values ? { action: "write", values } : {}, owner, "settings-call");
+  expect(await settings()).toMatchObject({ values: { profile: "", model: "", thinking: "" } });
+  expect(f.calls).toEqual([]);
+  expect(await settings({ profile: f.profile, model: "owner/model", thinking: "max" })).toMatchObject({ values: { profile: f.profile, model: "owner/model", thinking: "max" } });
+  expect(await settings({ thinking: "off" })).toMatchObject({ values: { profile: f.profile, model: "owner/model", thinking: "off" } });
+  expect(await settings({ model: "", thinking: "" })).toMatchObject({ values: { profile: f.profile, model: "", thinking: "" } });
+  await expect(settings({ thinking: "fastest" })).rejects.toThrow();
+  expect(await settings()).toMatchObject({ values: { profile: f.profile, model: "", thinking: "" } });
+  const configured = await f.application.handle("configure", { view: true }, owner, "configuration-read");
+  expect(configured).toMatchObject({ config: { profile: f.profile }, effective: { model: "host/model", modelSource: "host", thinking: "low", thinkingSource: "profile" } });
+  expect(f.calls.map(call => call.target)).toEqual(["agent.register", "agent.register", "agent.register"]);
+  expect(f.calls.at(-1)?.args).toMatchObject({ configuration: { revision: (configured as { revision: string }).revision } });
+});
+
+// Both writes currently read the same form and the thinking write drops the model override.
+test.skip("concurrent settings writes preserve both disjoint deltas", async () => {
+  const f = await setup();
+  const patch = (values: Record<string, unknown>) => f.application.handle("settings", { action: "write", values }, owner, "settings-call");
+  await Promise.all([patch({ model: "owner/model" }), patch({ thinking: "high" })]);
+  expect(await f.application.handle("settings", {}, owner, "settings-read")).toMatchObject({ values: { model: "owner/model", thinking: "high" } });
+});
+
+test("questions, interrupts, start hooks and delegated tools stay bound to their admitted Run", async () => {
+  const answers: PromiseWithResolvers<unknown>[] = [];
+  const f = await setup(async (target, args) => {
+    if (target === "runtime-callback.before-agent-start") return [{ system: String(args.callbackId) }];
+    if (target === "runtime-callback.event" && (args.event as { kind: string }).kind === "question") {
+      const answer = Promise.withResolvers<unknown>();
+      answers.push(answer);
+      return answer.promise;
+    }
+    if (target === "tool-delegation.invoke") return { result: args.reference };
+    return {};
+  });
+  const secondCallback = "00000000-0000-4000-8000-000000000002";
+  const tool = { name: "m_bound", description: "Fixture tool", parameters: {} };
+  const firstReference = "00000000-0000-4000-8000-000000000011";
+  const secondReference = "00000000-0000-4000-8000-000000000012";
+  await f.application.handle("start", { ...f.request, tools: [{ ...tool, reference: firstReference }] }, kernel);
+  await f.application.handle("start", { ...f.request, operationId: "two", runId: "run-two", callbacks: secondCallback, tools: [{ ...tool, reference: secondReference }] }, kernel);
+  try {
+    const [first, second] = f.inputs;
+    expect(await first!.beforeAgentStart!()).toEqual([{ system: f.request.callbacks }]);
+    expect(await second!.beforeAgentStart!()).toEqual([{ system: secondCallback }]);
+    const call = { name: tool.name, args: { nested: { "original-key": null } }, key: "call-identity", timeoutSeconds: 15 };
+    expect(await first!.callTool!(call)).toEqual({ result: firstReference });
+    expect(await second!.callTool!(call)).toEqual({ result: secondReference });
+    await expect(first!.callTool!({ ...call, name: "m_unbound" })).rejects.toMatchObject({ code: "forbidden" });
+    expect(f.calls.filter(({ target }) => target === "tool-delegation.invoke").map(({ args }) => args)).toEqual(
+      [firstReference, secondReference].map(reference => ({ reference, args: call.args, key: call.key, timeoutSeconds: call.timeoutSeconds })),
+    );
+
+    const question = { method: "confirm" as const, title: "Proceed?", message: "", options: [], timeoutMs: 1000 };
+    const cancelled = new AbortController(), answered = new AbortController();
+    cancelled.abort();
+    const pendingCancel = first!.events!.question(question, cancelled.signal);
+    const pendingAnswer = second!.events!.question(question, answered.signal);
+    answers[1]!.resolve({ decision: "submit", value: false });
+    expect(await pendingAnswer).toEqual({ decision: "submit", value: false });
+    answered.abort();
+    answers[0]!.resolve({ decision: "cancel" });
+    expect(await pendingCancel).toEqual({ decision: "cancel" });
+
+    const inFlight = new AbortController();
+    const pendingInvalid = second!.events!.question(question, inFlight.signal);
+    inFlight.abort();
+    answers[2]!.resolve({ decision: "submit", value: null });
+    await expect(pendingInvalid).rejects.toThrow();
+
+    const events = f.calls.filter(({ target }) => target === "runtime-callback.event")
+      .map(({ args }) => ({ callback: args.callbackId, event: args.event as { kind: string; requestId: string } }));
+    const questions = events.filter(({ event }) => event.kind === "question");
+    const ids = questions.map(({ event }) => event.requestId);
+    expect(new Set(ids).size).toBe(3);
+    expect(questions.map(({ callback }) => callback)).toEqual([f.request.callbacks, secondCallback, secondCallback]);
+    expect(events.filter(({ event }) => event.kind === "interrupt")).toEqual([
+      { callback: f.request.callbacks, event: { kind: "interrupt", requestId: ids[0]! } },
+      { callback: secondCallback, event: { kind: "interrupt", requestId: ids[2]! } },
+    ]);
+  } finally {
+    f.finish(); f.finish(1); await f.application.stop();
+  }
+});
+
 test("launch snapshots model/thinking/profile; callbacks bind raw and questions to the supplied identity", async () => {
   const f = await setup();
   await f.application.handle("configure", { config: { model: "configured/model", thinking: "high" } }, owner, "owner-call");

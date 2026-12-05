@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createConfiguration } from "./configuration";
+import fc from "fast-check";
+import { createConfiguration, THINKING_LEVELS } from "./configuration";
 
 const directories: string[] = [];
 const inherited = { HOME: process.env.HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR };
@@ -78,4 +79,43 @@ test("advertised revision archives survive settings changes, source mutations an
   if (process.platform !== "win32") expect((await stat(path)).mode & 0o077).toBe(0);
   await writeFile(path, archive.replace("local/first", "tampered/model"));
   await expect(restarted.snapshot(original.revision)).rejects.toMatchObject({ code: "unavailable" });
+});
+
+test("Pi configuration round-trips through its form, archive and a restarted store", async () => {
+  const f = await setup();
+  const profile = await realpath(f.profile);
+  const modelId = fc.stringOf(fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789-_."), { maxLength: 30 });
+  const configurations = fc.record({
+    profile: fc.constant(profile),
+    model: fc.tuple(modelId, modelId).map(([provider, model]) => `fixture${provider}/model${model}`),
+    thinking: fc.constantFrom(...THINKING_LEVELS),
+  }, { requiredKeys: [] });
+
+  await fc.assert(fc.asyncProperty(configurations, async config => {
+    const saved = await f.configuration.configure({ config: JSON.parse(JSON.stringify(config)) });
+    expect(saved.config).toEqual(config);
+    expect(saved.form).toEqual({ profile: config.profile ?? "", model: config.model ?? "", thinking: config.thinking ?? "" });
+    expect(await f.configuration.archive()).toEqual(saved);
+
+    const restarted = createConfiguration(f.data, f.options);
+    expect(await restarted.configure({ view: true })).toEqual(saved);
+    expect(await restarted.snapshot(saved.revision)).toMatchObject(saved);
+    expect(await restarted.configure({ form: saved.form })).toEqual(saved);
+  }), { numRuns: 40 });
+});
+
+test("invalid Pi configuration replacements leave the previously saved revision readable", async () => {
+  const f = await setup();
+  const saved = await f.configuration.configure({ config: { model: "fixture/preserved", thinking: "high" } });
+  const invalidRequests = fc.oneof(
+    fc.nat().map(id => ({ config: { profile: `relative-${id}` } })),
+    fc.nat().map(id => ({ config: { model: `https://fixture.invalid/${id}` } })),
+    fc.nat().map(id => ({ config: { thinking: `invalid-${id}` } })),
+    fc.boolean().map(view => ({ config: {}, clear: true, view })),
+  );
+
+  await fc.assert(fc.asyncProperty(invalidRequests, async request => {
+    await expect(f.configuration.configure(request)).rejects.toMatchObject({ code: "invalid" });
+    expect(await createConfiguration(f.data, f.options).configure({ view: true })).toEqual(saved);
+  }), { numRuns: 25 });
 });

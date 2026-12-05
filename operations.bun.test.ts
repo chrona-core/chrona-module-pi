@@ -7,7 +7,7 @@ import { createPiOperations } from "./operations";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
-async function setup(capacity = 64) {
+async function setup(capacity = 64, settled?: Parameters<typeof createPiOperations>[2]) {
   const data = await mkdtemp("/tmp/chrona-pi-operations-"); directories.push(data);
   let starts = 0, aborts = 0, injections = 0, native = 0;
   const finishers: ((outcome: { outcome: "finished"; sessionId: null; error: null }) => void)[] = [];
@@ -15,7 +15,7 @@ async function setup(capacity = 64) {
     starts++; return { done: new Promise(resolve => { finishers.push(resolve); }), async abort() { aborts++; }, async inject() { injections++; }, async native(request) { native++; return { echoed: request }; } };
   } };
   const prepare = async (raw: unknown) => ({ provider, input: { ...raw as object, deadline: null } as ProviderRunInput });
-  const operations = createPiOperations(data, prepare, undefined, capacity);
+  const operations = createPiOperations(data, prepare, settled, capacity);
   const request = { operationId: "one", runId: "run-one", token: "launch-private-token", callbacks: "00000000-0000-4000-8000-000000000001", lane: "foreground", cwd: data, sessionDir: data, sessionId: null, prompt: "private-prompt", systemPrompt: "", resources: "configured", deadline: null };
   return { data, operations, prepare, request, counts: () => ({ starts, aborts, injections, native }), finish: (index = 0) => finishers[index]!({ outcome: "finished", sessionId: null, error: null }) };
 }
@@ -31,8 +31,11 @@ test("concurrent retries launch once; identity, native handle and durable releas
   const f = await setup();
   await Promise.all(Array.from({ length: 8 }, () => f.operations.start(f.request)));
   expect(f.counts().starts).toBe(1);
-  await expect(f.operations.start({ ...f.request, callbacks: "00000000-0000-4000-8000-000000000002" })).rejects.toMatchObject({ code: "conflict" });
-  await expect(f.operations.start({ ...f.request, token: "different" })).rejects.toMatchObject({ code: "conflict" });
+  for (const change of [
+    { callbacks: "00000000-0000-4000-8000-000000000002" }, { token: "different" },
+    { runId: "different" }, { cwd: join(f.data, "other-cwd") }, { sessionDir: join(f.data, "other-sessions") },
+    { sessionId: "different" }, { configurationRevision: "different" },
+  ]) await expect(f.operations.start({ ...f.request, ...change })).rejects.toMatchObject({ code: "conflict" });
   expect(await f.operations.control("native", { operationId: "one", request: { type: "future_native_extension", nested: { "preserve-key": null } } })).toEqual({ response: { echoed: { type: "future_native_extension", nested: { "preserve-key": null } } } });
   await f.operations.control("inject", { operationId: "one", message: "continue" });
   await f.operations.control("abort", { operationId: "one" });
@@ -47,6 +50,23 @@ test("concurrent retries launch once; identity, native handle and durable releas
   const journals = await Promise.all((await readdir(join(f.data, "operations"))).map(name => readFile(join(f.data, "operations", name), "utf8")));
   expect(journals.join()).not.toContain("private-prompt"); expect(journals.join()).not.toContain("launch-private-token");
 });
+test("settled notification follows durable journal commit and keeps the original callback binding", async () => {
+  const notification = Promise.withResolvers<unknown>();
+  const f = await setup(64, async (operationId, callbacks, outcome) => {
+    notification.resolve({ operationId, callbacks, outcome });
+    throw new Error("Fixture lost the settlement reply");
+  });
+  await f.operations.start(f.request);
+  await expect(f.operations.start({ ...f.request, callbacks: "00000000-0000-4000-8000-000000000002" })).rejects.toMatchObject({ code: "conflict" });
+  f.finish();
+  const outcome = { outcome: "finished", sessionId: null, error: null } as const;
+  expect(await notification.promise).toEqual({ operationId: f.request.operationId, callbacks: f.request.callbacks, outcome });
+  const restarted = createPiOperations(f.data, f.prepare);
+  expect(await restarted.control("status", { operationId: f.request.operationId })).toEqual({ operationId: f.request.operationId, outcome, failure: false });
+  expect(await restarted.start(f.request)).toEqual({ operationId: f.request.operationId });
+  expect(f.counts().starts).toBe(1);
+});
+
 test("restart preserves unknown launch capacity and refuses replay without trusted stop evidence", async () => {
   const f = await setup(1); await f.operations.start(f.request);
   const restarted = createPiOperations(f.data, f.prepare, undefined, 1);

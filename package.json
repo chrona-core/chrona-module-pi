@@ -9,5 +9,8 @@
   "scripts": {
     "build": "bun run build.ts",
     "test": "bun run build.ts && bun test . && bun run test.ts"
+  },
+  "devDependencies": {
+    "fast-check": "3.23.2"
   }
 }
