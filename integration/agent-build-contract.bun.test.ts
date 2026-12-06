@@ -22,7 +22,12 @@ test("built external Pi exposes structured kernel endpoints and owner configurat
       expect(() => validateToolArgs(start, invalid)).toThrow();
     }
     expect(manifest.tools.find(tool => tool.name === "native")!.parameters.properties).toHaveProperty("request");
-    for (const name of ["configure", "models"]) expect(manifest.tools.find(tool => tool.name === name)!.visibility).toEqual(["owner"]);
+    for (const name of ["settings", "configure"]) {
+      expect(manifest.tools.find(tool => tool.name === name)).toMatchObject({ visibility: ["owner"], agentTool: false });
+    }
+    const models = manifest.tools.find(tool => tool.name === "models")!;
+    expect(models.visibility).toEqual(["owner"]);
+    expect(models.agentTool).toBeUndefined();
     expect(manifest.tools.some(tool => ["run", "placement", "cleanup", "work-run"].includes(tool.name))).toBe(false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -15,6 +15,7 @@
     "configuration.ts",
     "dependencies.ts",
     "DEVELOPMENT.md",
+    "docs/behavior-spec.md",
     "host-recovery.ts",
     "host.bun.test.ts",
     "host.ts",
@@ -32,8 +33,10 @@
     "integration/local-runtime-completion.bun.test.ts",
     "integration/module-p0-contract.bun.test.ts",
     "integration/native-hook.bun.test.ts",
+    "integration/pi-session-recovery.bun.test.ts",
     "integration/provider-fence-recovery.bun.test.ts",
     "integration/registered-run.fixtures.ts",
+    "journal.bun.test.ts",
     "journal.ts",
     "LICENSE",
     "module.json",
@@ -41,6 +44,7 @@
     "operations.ts",
     "package.json",
     "README.md",
+    "registration.bun.test.ts",
     "registration.ts",
     "runtime.bun.test.ts",
     "runtime.fixture.ts",
@@ -58,11 +62,11 @@
     },
     {
       "path": "runtime.js",
-      "sha256": "a94e9825f53ff2975b50d5e5f38ddfd70ee00ef1840a818dc477b716e3b0e0bd"
+      "sha256": "2ced872ed8da97f1e929eccfd7d348793a2a17b79d167554e6e518af8931d938"
     },
     {
       "path": "test.js",
-      "sha256": "26cac8af9475bc395282859048b3e3956d1d81259cd6fc5b5bef778eb42ea52a"
+      "sha256": "11cae6289e86495eb5464e61f03e1f5fcf84c5262ebc703ea1197a46eca9262d"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

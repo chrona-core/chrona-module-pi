@@ -255,13 +255,13 @@ test("a valid native request whose full reply exceeds the shared envelope fails 
   f.finish(); await f.application.stop();
 });
 
-test("Pi application health reuses its version observation across adapters and completion availability", async () => {
+test.each(["1.5.2", "1.8.0"])("Pi %s health reuses its version observation across adapters and completion availability", async version => {
   const data = await mkdtemp("/tmp/chrona-pi-health-probe-"); directories.push(data);
   const profile = join(data, "profile"), command = join(data, "pi"), extension = join(data, "extension.ts"), counter = join(data, "probes");
   await mkdir(profile); await writeFile(extension, "");
-  await writeFile(command, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nif(!process.argv.includes('--version'))throw Error('Health must not start a model');\nappendFileSync(${JSON.stringify(counter)},'probe\\n');console.log('1.5.2');\n`, {mode:0o755});
+  await writeFile(command, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nif(!process.argv.includes('--version'))throw Error('Health must not start a model');\nappendFileSync(${JSON.stringify(counter)},'probe\\n');console.log(${JSON.stringify(version)});\n`, {mode:0o755});
   const { createPiProvider } = await import("../chrona-provider-kit/src/drivers/pi/adapter/index");
-  const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: "1.5.2", model: "fake/model", chronaExtension: extension, agentUrl: "http://127.0.0.1:3101/api/steward-agent" }, createProvider: createPiProvider, call: async () => ({}) });
+  const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: version, model: "fake/model", chronaExtension: extension, agentUrl: "http://127.0.0.1:3101/api/steward-agent" }, createProvider: createPiProvider, call: async () => ({}) });
   try {
     await app.activate();
     expect(await app.handle("health", {}, kernel)).toMatchObject({available:true,complete:true});
@@ -271,6 +271,49 @@ test("Pi application health reuses its version observation across adapters and c
   } finally { await app.stop(); }
 });
 
+
+test("Pi 1.8 catalog shares a two-command build across pages and refreshes for a changed revision", async () => {
+  const data = await mkdtemp("/tmp/chrona-pi-catalog-"); directories.push(data);
+  const profile = join(data, "profile"), command = join(data, "pi"), trace = join(data, "catalog-commands");
+  await mkdir(profile);
+  await writeFile(command, `#!${process.execPath}
+import {appendFileSync} from 'node:fs';
+import {createInterface} from 'node:readline';
+if(process.argv.includes('--version')){console.log('1.8.0');process.exit(0);}
+const models=Array.from({length:41},(_,index)=>({provider:'fixture',id:'model-'+String(index).padStart(2,'0'),reasoning:index!==1,thinkingLevelMap:{off:null,minimal:null,xhigh:'high',max:null}}));
+for await (const line of createInterface({input:process.stdin})) {
+  const {id,type}=JSON.parse(line);
+  appendFileSync(${JSON.stringify(trace)},type+'\\n');
+  const data=type==='get_state'?{model:models[0],thinkingLevel:'medium'}:type==='get_available_models'?{models}:null;
+  console.log(JSON.stringify({id,type:'response',command:type,success:!!data,data}));
+}
+`, { mode: 0o755 });
+  const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: "1.8.0", thinking: "medium", chronaExtension: command },
+    createProvider() { throw new Error("Catalog must not start a run"); }, async call() { return {}; } });
+  const inspect = async (cursor?: string) => {
+    const result = await app.handle("inspect", { query: "models", version: 1, args: cursor ? { cursor } : {} }, kernel);
+    return (result as { data: { defaultModel: string; models: { id: string; effort: unknown }[]; nextCursor: string | null } }).data;
+  };
+  try {
+    const [first, concurrent] = await Promise.all([inspect(), inspect()]);
+    expect(concurrent).toEqual(first);
+    expect(first.models).toHaveLength(20);
+    expect(first.models[0]).toMatchObject({ id: "fixture/model-00", effort: { options: ["low", "medium", "high", "xhigh"], default: "medium" } });
+    expect(first.models[1]).toMatchObject({ id: "fixture/model-01", effort: { options: ["off"], default: null } });
+    expect(first.nextCursor).toMatch(/^[a-f0-9]{64}:fixture\/model-19$/);
+    const second = await inspect(first.nextCursor!);
+    expect(second.models).toHaveLength(20);
+    expect(second.nextCursor).toMatch(/:fixture\/model-39$/);
+    expect(await inspect(second.nextCursor!)).toMatchObject({ models: [{ id: "fixture/model-40" }], nextCursor: null });
+    expect(await inspect()).toEqual(first);
+    const modelRequests = async () => (await readFile(trace, "utf8")).trim().split("\n").filter(type => type !== "get_state");
+    expect(await modelRequests()).toEqual(["get_available_models"]);
+    await app.handle("configure", { config: { model: "fixture/model-40" } }, owner, "configure");
+    await expect(inspect(first.nextCursor!)).rejects.toMatchObject({ code: "conflict" });
+    expect(await inspect()).toMatchObject({ defaultModel: "fixture/model-40" });
+    expect(await modelRequests()).toEqual(["get_available_models", "get_available_models"]);
+  } finally { await app.stop(); }
+});
 
 test("Pi preserves kernel cwd and session storage while rejecting launch identity in providerOptions", async () => {
   const f = await setup();

@@ -4,13 +4,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProviderRunInput } from "@chrona/contracts/steward";
 import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "../chrona-provider-kit/src/drivers/pi/adapter/pi-transcript";
+import { piModelCatalogPage } from "../chrona-provider-kit/src/drivers/pi/adapter/pi-model-catalog";
 
 type Trigger = { id: string; args: Record<string, unknown>; caller?: { kind: string }; call?: { id: string } };
 let tool!: (value: Trigger) => Promise<{ result: unknown }>, activated!: () => Promise<unknown>, disconnect!: () => void;
 const calls: { target: unknown; args: Record<string, unknown> }[] = [], configurations: Record<string, unknown>[] = [], runs: ProviderRunInput[] = [];
 let finish!: (value: { outcome: "finished"; sessionId: null; error: null }) => void, starts = 0;
 let failHealth = false, failCatalog = false;
-const catalogs: { model?: string; cursor?: string }[] = [];
+const catalogs: string[] = [];
+const model = (id: string) => ({ id, label: id, effort: null });
+const firstPage = (selected: string) => [selected, ...Array.from({ length: 18 }, (_, index) => `page:one-${String(index).padStart(2, "0")}`), "page:two"].map(model);
 const data = process.env.CHRONA_DATA!, scenario = process.argv[2]!;
 class ModelError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependencies: { web: "web-module-id" }, async call(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; } },
@@ -19,11 +22,11 @@ mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependenci
 mock.module("../chrona-provider-kit/src/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
   async inspectPiLaunch() { return null; },
   async listPiModels() { return ["fixture/available"]; },
-  async piModelCatalog(options: { model?: string }, cursor?: string) {
-    catalogs.push({ model: options.model, cursor });
+  piModelCatalogPage,
+  async readPiModelCatalog({ model: selected }: { model: string }) {
+    catalogs.push(selected);
     if (failCatalog) throw new Error("synthetic internal catalog failure");
-    const id = cursor ? "fixture/tail" : options.model!;
-    return { defaultModel: options.model, models: [{ id, label: id, effort: null }], nextCursor: cursor ? null : "page:two" };
+    return { defaultModel: selected, models: [...firstPage(selected), model("tail/model")] };
   },
   piLaunchConfig: (options: Record<string, unknown>) => options,
   piCompletionVersionError() { return null; },
@@ -80,19 +83,21 @@ if (scenario === "invalid") {
   const inspect = { query: "models", version: 1, args: {}, configurationRevision };
   const cursor = `${configurationRevision}:page:two`;
   assert.deepEqual(await kernel("inspect", inspect), { query: "models", version: 1,
-    data: { defaultModel: "local/fixture", nextCursor: cursor, models: [{ id: "local/fixture", label: "local/fixture", effort: null }] } });
+    data: { defaultModel: "local/fixture", nextCursor: cursor, models: firstPage("local/fixture") } });
   const { revision } = (await tool({ id: "configure", args: { config: { model: "other/model" } }, caller: { kind: "owner" }, call: { id: "configure-owner" } })).result as { revision: string };
   assert.notEqual(revision, configurationRevision);
   await assert.rejects(kernel("inspect", { ...inspect, configurationRevision: revision, args: { cursor } }), { code: "conflict" });
   assert.deepEqual(await kernel("inspect", { ...inspect, args: { cursor } }), { query: "models", version: 1,
-    data: { defaultModel: "local/fixture", nextCursor: null, models: [{ id: "fixture/tail", label: "fixture/tail", effort: null }] } });
+    data: { defaultModel: "local/fixture", nextCursor: null, models: [model("tail/model")] } });
   const current = { ...inspect, configurationRevision: revision };
   assert.deepEqual(await kernel("inspect", current), { query: "models", version: 1,
-    data: { defaultModel: "other/model", nextCursor: `${revision}:page:two`, models: [{ id: "other/model", label: "other/model", effort: null }] } });
-  assert.deepEqual(catalogs, [{ model: "local/fixture", cursor: undefined }, { model: "local/fixture", cursor: "page:two" }, { model: "other/model", cursor: undefined }]);
+    data: { defaultModel: "other/model", nextCursor: `${revision}:page:two`, models: firstPage("other/model") } });
+  assert.deepEqual(catalogs, ["local/fixture", "other/model"]);
   failCatalog = failHealth = true;
   const logs: unknown[] = [];
-  const log = console.error;
+  const log = console.error, now = Date.now;
+  const afterExpiry = now() + 60_001;
+  Date.now = () => afterExpiry;
   console.error = (line: string) => logs.push(JSON.parse(line));
   try {
     assert.deepEqual(await kernel("health", {}), { name: "pi", supportsRunModel: true, complete: false, available: false, sandboxed: false,
@@ -102,7 +107,7 @@ if (scenario === "invalid") {
       { component: "pi", event: "health_unavailable", error: "synthetic internal health failure" },
       { component: "pi", event: "model_inspection_failed", error: "Error: synthetic internal catalog failure" },
     ]);
-  } finally { console.error = log; }
+  } finally { console.error = log; Date.now = now; }
   await assert.rejects(kernel("native", { operationId: request.operationId, request: { type: "backend_failure" } }),
     { code: "unknown", message: "Pi operation remains unconfirmed" });
   const workspace = join(data, "workspaces");

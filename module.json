@@ -1065,6 +1065,7 @@
         },
         "required": []
       },
+      "agentTool": false,
       "visibility": [
         "owner"
       ],
@@ -1294,6 +1295,7 @@
         },
         "required": []
       },
+      "agentTool": false,
       "visibility": [
         "owner"
       ],

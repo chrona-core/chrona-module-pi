@@ -7,7 +7,7 @@ import { directoryArgs } from "../chrona-provider-kit/src/transport/remote-proto
 import { ProviderError } from "../chrona-provider-kit/src/shell/operations";
 import { z } from "zod";
 import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
-import { piModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
+import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionVersionError, piLaunchConfig, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
@@ -111,15 +111,20 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (request.page) return piTranscriptPage(request);
     return readPiTranscript(request);
   }
-  const catalogPages = new Map<string, ReturnType<typeof piModelCatalog>>();
-  function catalogPage(options: PiProviderOptions, revision: string, cursor: string | undefined) {
-    const key = JSON.stringify([revision, cursor]);
-    const pending = catalogPages.get(key);
+  type Catalog = Awaited<ReturnType<typeof readPiModelCatalog>>;
+  const catalogBuilds = new Map<string, Promise<Catalog>>();
+  let cachedCatalog: { revision: string; catalog: Catalog; expires: number } | undefined;
+  async function modelCatalog({ options, revision }: ConfigurationSnapshot) {
+    if (cachedCatalog?.revision === revision && cachedCatalog.expires > Date.now()) return cachedCatalog.catalog;
+    const pending = catalogBuilds.get(revision);
     if (pending) return pending;
-    if (catalogPages.size >= 4) throw new PiError("capacity", "Too many Pi catalog probes are running");
-    const page = piModelCatalog(options, cursor).finally(() => { catalogPages.delete(key); });
-    catalogPages.set(key, page);
-    return page;
+    if (catalogBuilds.size >= 4) throw new PiError("capacity", "Too many Pi catalog probes are running");
+    const build = readPiModelCatalog(options).then(catalog => {
+      cachedCatalog = { revision, catalog, expires: Date.now() + 60_000 };
+      return catalog;
+    }).finally(() => { catalogBuilds.delete(revision); });
+    catalogBuilds.set(revision, build);
+    return build;
   }
   async function query({ query, version, operationId, configurationRevision, args }: z.infer<typeof providerInspectInput>) {
     if (query === "context" && version === 1 && operationId) {
@@ -177,7 +182,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
       const prefix = `${snapshot.revision}:`;
       if (cursor && !cursor.startsWith(prefix)) throw new PiError("conflict", "Pi model catalog configuration changed");
       try {
-        const data = await catalogPage(snapshot.options, snapshot.revision, cursor?.slice(prefix.length));
+        const data = piModelCatalogPage(await modelCatalog(snapshot), cursor?.slice(prefix.length));
         return { query, version, data: { ...data, nextCursor: data.nextCursor ? prefix + data.nextCursor : null } };
       }
       catch (error) {
