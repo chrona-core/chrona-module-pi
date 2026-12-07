@@ -12,7 +12,7 @@ type Fixture = Awaited<ReturnType<typeof agentFixture>>;
 function owner(f: Fixture): CallOrigin { return { ...kernelOrigin(f.workspaceId), caller: { kind: "owner", via: null } }; }
 async function consumer(f: Fixture, name: string, uses = ["agent.run", "agent.read", "agent.stop"]) {
   const source = `import {chrona,on} from 'chrona';on('tool',async t=>({result:await chrona.call({moduleId:chrona.dependencies.pi,tool:'configure'},t.args)}));`;
-  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], effects: [], uses, scopes: uses.includes("*") ? ["owner:tools"] : [],
+  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], effects: [], uses,
     tools: [{ name: "configure-pi", description: "Configure the provider", visibility: ["owner"], parameters: { type: "object", properties: {} }, output: {} }] });
   const module = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, status: "active" } });
   const hash = await installTestModuleVersion(f.ports, module, manifest, name, source);
@@ -39,12 +39,14 @@ test("ordinary Pi settings validate replacement, clear overrides and re-register
   } finally { await f.close(); }
 }, 30000);
 
-test("Pi configure uses ordinary owner authority and rejects stale, forged, foreign and inactive module callers", async () => {
+test("Pi configure accepts matching uses and rejects undeclared, stale, forged, foreign and inactive module callers", async () => {
   const f = await agentFixture();
   try {
-    const wildcard = await consumer(f, "config-owner", ["*"]), ordinary = await consumer(f, "config-reader", ["pi.configure"]);
+    const wildcard = await consumer(f, "config-owner", ["*"]), exact = await consumer(f, "config-exact", ["pi.configure"]);
+    const ordinary = await consumer(f, "config-reader", ["pi.models"]);
     const config = { model: "fake/fast", thinking: "low" };
     expect((await callSync(f.ports, wildcard, "pi.configure", { config })).output).toMatchObject({ config });
+    expect((await callSync(f.ports, exact, "pi.configure", {})).output).toMatchObject({ config });
     expect((await callSync(f.ports, owner(f), "config-owner.configure-pi", {})).output).toMatchObject({ config });
     const foreignWorkspace = await f.ports.db.workspace.create({ data: { name: "foreign-config" } });
     const foreign = await consumer({ ...f, workspaceId: foreignWorkspace.id }, "foreign-config-owner", ["*"]);

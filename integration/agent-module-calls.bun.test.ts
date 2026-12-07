@@ -26,7 +26,7 @@ async function install(f: Fixture, name: string, source: string, tools = ["relay
 const relaySource = `import {chrona,on} from 'chrona';on('tool',async t=>{try{return {result:await chrona.call('agent.'+t.args.tool,JSON.parse(t.args.args),['inspect','read'].includes(t.args.tool)?{}:{key:t.args.key})}}catch(e){return {result:{error:e.code,message:e.message}}}});`;
 
 // Follow the public kernel Run/context protocol through the SDK.
-test("SDK Agent contexts preserve ownership, selected tools, scoped reads, interactions and confirmed stop evidence", async () => {
+test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, scoped reads, interactions and confirmed stop evidence", async () => {
   const f = await fixture();
   try {
     await f.ports.db.run.update({ where: { id: f.input.runId }, data: { status: "cancelled", stopStatus: "confirmed" } });
@@ -82,22 +82,30 @@ test("SDK Agent contexts preserve ownership, selected tools, scoped reads, inter
     expect(await relay("run", input, "concurrent-running")).toMatchObject({ error: "conflict" });
     for (let i = 0; i < 2; i++) await f.ports.db.$transaction(tx => appendRunEventIn(tx, running.runId, "progress", { type: "progress", value: { phase: "working" } }, f.ports.now()));
     await mkdir(logDir, { recursive: true });
-    await writeFile(join(logDir, "fixture.jsonl"), [
-      { type: "message", timestamp: "2026-11-07T00:00:00Z", message: { role: "user", content: "private user prompt" } },
-      { type: "message", timestamp: "2026-11-07T00:00:01Z", message: { role: "assistant", content: [{ type: "thinking", text: "private reasoning" }, { type: "text", text: "Visible model reply" }] } },
-    ].map(row => JSON.stringify(row)).join("\n"));
+    const userRecord = { type: "message", timestamp: "2026-11-07T00:00:00Z", message: { role: "user", content: "private user prompt" } };
+    const at = "2026-11-07T00:00:01Z", callId = "fixture-batch";
+    const assistantRecord = { type: "message", timestamp: at, message: { role: "assistant", content: [
+      { type: "thinking", text: "private reasoning" }, { type: "text", text: "Visible model reply" },
+      { type: "toolCall", id: callId, name: "tool_batch", arguments: {} },
+    ] } };
+    const child = { index: 0, toolName: "read", isError: false, resultText: "child output", truncated: false };
+    const details = { total: 1, succeeded: 1, failed: 0, items: [child] };
+    const resultRecord = { type: "message", timestamp: at, message: { role: "toolResult", toolName: "tool_batch", toolCallId: callId, content: "batch output", details } };
+    await writeFile(join(logDir, "fixture.jsonl"), [userRecord, assistantRecord, resultRecord].map(row => JSON.stringify(row)).join("\n"));
     const textPage = await eventually(async () => await relay("read", { ...activeTarget, live: true }) as Read,
       value => !!value.transcript?.some(item => (item as { partial?: boolean }).partial));
-    const userRecord = { type: "message", timestamp: "2026-11-07T00:00:00Z", message: { role: "user", content: "private user prompt" } };
-    const offset = Buffer.byteLength(JSON.stringify(userRecord) + "\n");
+    const messageId = `fixture.jsonl:${Buffer.byteLength(JSON.stringify(userRecord) + "\n")}`;
     expect(await relay("inspect", { ...activeTarget, query: "context", version: 1 })).toEqual({ query: "context", version: 1,
       data: { windowTokens: 100000, usedTokens: 101 },
     });
     expect(textPage.ended).toBe(false);
     expect(textPage.transcript).toEqual([
-      { id: `fixture.jsonl:${offset}:0`, at: "2026-11-07T00:00:01Z", kind: "text", text: "Visible model reply" },
+      { id: `${messageId}:0`, messageId, at, kind: "text", text: "Visible model reply" },
+      { id: `${messageId}:1`, messageId, at, kind: "tool", tool: "tool_batch", callId, args: "{}" },
+      expect.objectContaining({ kind: "result", tool: "tool_batch", text: "batch output", callId, batchDetails: details }),
       expect.objectContaining({ id: running.runId, kind: "text", partial: true, text: "Visible partial reply" }),
     ]);
+    expect(textPage.transcript[3]).not.toHaveProperty("messageId");
     for (const privateText of [f.ports.dataDir, "private reasoning", "private user prompt"]) expect(JSON.stringify(textPage)).not.toContain(privateText);
     const write = { ...activeTarget, input: { kind: "message", text: "continue the explicit prompt" } };
     expect(await relay("write", write, "live-write")).toEqual({ accepted: true });

@@ -7,7 +7,7 @@ import { PI_TRANSCRIPT_MAX_BYTES, type PiTranscriptPage } from "../chrona-provid
 import { createModuleChannel } from "../Chrona/packages/kernel/src/modules/module-channel";
 
 const now = "2026-11-11T00:00:00.000Z";
-test("actual SDK keeps the same live Pi host responsive after oversized transcript; pages preserve the complete UTF-8 transcript", async () => {
+test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projections in tails and pages", async () => {
   const data = await mkdtemp("/tmp/chrona-pi-transcript-sdk-");
   const calls: ModuleCall[] = [];
   const channel = await createModuleChannel({ async onCall(call) {
@@ -16,22 +16,32 @@ test("actual SDK keeps the same live Pi host responsive after oversized transcri
   let child: ReturnType<typeof Bun.spawn> | undefined;
   try {
     const profile = join(data, "profile"), sessions = join(data, "sessions"), hugeSessions = join(data, "huge-sessions");
-    await mkdir(profile); await mkdir(sessions); await mkdir(hugeSessions);
-    const recent: ProviderTranscriptItem = { at: now, kind: "text", text: "recent visible answer 检查🙂" };
-    await writeFile(join(hugeSessions, "oversized.jsonl"), JSON.stringify({ type: "message", message: { role: "user", content: "🙂".repeat(300000) } }) + "\n" + JSON.stringify({ type: "message", timestamp: now, message: { role: "assistant", content: recent.text } }) + "\n");
+    const subagentSessions = join(data, "subagent-sessions");
+    await mkdir(profile); await mkdir(sessions); await mkdir(hugeSessions); await mkdir(subagentSessions);
+    const callId = "call_scout";
+    const scoutMessages = [
+      { role: "assistant", content: [{ type: "toolCall", id: callId, name: "subagent", arguments: { agent: "scout", task: "Check the fixture", async: false } }] },
+      { role: "toolResult", toolName: "subagent", toolCallId: callId, isError: false, content: [{ type: "text", text: "Checked" }],
+        details: { mode: "single", results: [{ agent: "scout", index: 0, task: "[prompt redacted]", exitCode: 0, finalOutput: "Checked", toolCalls: [{ text: "read fixture.txt" }] }] } },
+    ];
+    await writeFile(join(subagentSessions, "session.jsonl"), scoutMessages.map(message => JSON.stringify({ type: "message", timestamp: now, message })).join("\n") + "\n");
+    const oversizedPrompt = JSON.stringify({ type: "message", message: { role: "user", content: "🙂".repeat(300000) } }) + "\n";
+    const recentId = `oversized.jsonl:${Buffer.byteLength(oversizedPrompt)}`;
+    const recent: ProviderTranscriptItem = { at: now, kind: "text", text: "recent visible answer 检查🙂", id: `${recentId}:0`, messageId: recentId };
+    await writeFile(join(hugeSessions, "oversized.jsonl"), oversizedPrompt + JSON.stringify({ type: "message", timestamp: now, message: { role: "assistant", content: recent.text } }) + "\n");
     await writeFile(join(profile, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "fixture" }));
-    const expected: ProviderTranscriptItem[] = Array.from({ length: 93 }, (_, i) => ({ at: now, kind: "text", text: `${i}:检查🙂` + "转录内容".repeat(260) }));
+    const expected = Array.from({ length: 93 }, (_, i): Extract<ProviderTranscriptItem, { kind: "text" }> => ({ at: now, kind: "text", text: `${i}:检查🙂` + "转录内容".repeat(260) }));
     expect(Buffer.byteLength(JSON.stringify(expected))).toBeGreaterThan(262144);
     expect(moduleEventReplySchema.parse({ id: "large", result: { result: expected } })).toEqual({ id: "large", result: { result: expected } });
     let offset = 0;
     const records = expected.map(item => {
-      const record = JSON.stringify({ type: "message", timestamp: item.at, message: { role: "assistant", content: [{ type: "text", text: item.kind === "text" ? item.text : "" }] } }) + "\n";
-      item.id = `fixture.jsonl:${offset}:0`;
+      const record = JSON.stringify({ type: "message", timestamp: item.at, message: { role: "assistant", content: [{ type: "text", text: item.text }] } }) + "\n";
+      item.messageId = `fixture.jsonl:${offset}`;
+      item.id = `${item.messageId}:0`;
       offset += Buffer.byteLength(record);
       return record;
     });
     await writeFile(join(sessions, "fixture.jsonl"), records.join(""));
-    recent.id = `oversized.jsonl:${Buffer.byteLength(JSON.stringify({ type: "message", message: { role: "user", content: "🙂".repeat(300000) } }) + "\n")}:0`;
     await writeFile(join(data, "pi-host.json"), JSON.stringify({ agentDir: profile, chronaExtension: "/fixture/bridge", agentUrl: "http://fixture.invalid" }), { mode: 0o600 });
     child = Bun.spawn([process.execPath, "--no-install", join(import.meta.dir, "transcript-sdk.fixture.ts")], {
       cwd: import.meta.dir, stdin: "ignore", stdout: "pipe", stderr: "pipe",
@@ -81,6 +91,10 @@ test("actual SDK keeps the same live Pi host responsive after oversized transcri
       if (++pages > 10) throw new Error("Pagination did not finish");
     } while (cursor);
     expect(pages).toBeGreaterThan(1); expect(received).toEqual(expected);
+    const subagent = { id: callId, title: "scout", execution: "provider", depth: 1, status: "completed", summary: "Checked", steps: [{ kind: "tool", text: "read fixture.txt" }] };
+    const rows = [{ kind: "tool", callId, subagent }, { kind: "result", callId, subagent }];
+    expect(await tool("transcript", { sessionDir: subagentSessions, limit: 30 })).toMatchObject({ result: { result: rows } });
+    expect(await tool("transcript", { sessionDir: subagentSessions, limit: 30, page: true })).toMatchObject({ result: { result: { items: rows, gaps: [], nextCursor: null } } });
     expect(await tool("native", { operationId, request: { type: "fixture_identity" } })).toMatchObject({ result: { result: { response: { starts: 1 } } } });
     expect(await tool("abort", { operationId })).toMatchObject({ result: { result: { requested: true } } });
     let status = await tool("status", { operationId });

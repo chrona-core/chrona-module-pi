@@ -224,5 +224,6 @@ export function createConfiguration(data: string, hostOptions: PiProviderOptions
     if (current.effective.thinking) options.thinking = current.effective.thinking;
     return { ...current, options };
   }
-  return { configure, models: async () => discoverModels((await view()).effective, host), snapshot, archive };
+  return { configure, models: async () => discoverModels((await view()).effective, host), snapshot, archive,
+    expectedVersion: host.expectedVersion ?? "1.5.2" };
 }

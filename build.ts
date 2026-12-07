@@ -1,9 +1,16 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { toolSchemas } from "./schema";
+import { z } from "zod";
+import { runtimeTranscriptManifestSchema } from "@chrona/contracts/steward";
+import { toolSchemas, transcriptPageSchema } from "./schema";
 
 export { parameter as parameters } from "../chrona-provider-kit/src/shell/manifest";
 import { providerManifest, type ProviderTool } from "../chrona-provider-kit/src/shell/manifest";
+
+const transcriptManifestReply = z.union([
+  runtimeTranscriptManifestSchema,
+  transcriptPageSchema.extend({ items: runtimeTranscriptManifestSchema }),
+]);
 
 export function manifest() {
   const descriptions: Record<string, string> = {
@@ -12,7 +19,7 @@ export function manifest() {
     models: "从所选本地 Pi 配置发现模型选项，不调用模型",
   };
   const endpoints = Object.fromEntries(Object.entries(toolSchemas).map(([name, [input, output]]) => [name, {
-    input, output, description: descriptions[name] ?? `Pi ${name}: kernel-bound provider endpoint`,
+    input, output: name === "transcript" ? transcriptManifestReply : output, description: descriptions[name] ?? `Pi ${name}: kernel-bound provider endpoint`,
     visibility: descriptions[name] ? "owner" : "kernel", ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}),
     ...(name === "settings" || name === "configure" ? { agentTool: false } : {}),
   } satisfies ProviderTool]));

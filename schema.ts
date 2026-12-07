@@ -3,7 +3,7 @@ export { completionInput };
 import { z } from "zod";
 import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona/contracts/steward";
 import { configureInput, configureOutput, modelsInput, modelsOutput, modelSchema } from "./configuration";
-export const runOptionsSchema = z.object({ model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional() }).strict();
+export const runOptionsSchema = z.object({ model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(), chronaRestrictedDelegation: z.literal(true).optional() }).strict();
 export const transcriptPageSchema = z.object({
   items: runtimeTranscriptSchema, nextCursor: z.string().max(16384).nullable(),
   gaps: z.array(z.object({ file: z.string().max(8192), offset: z.number().int().nonnegative(), bytes: z.number().int().nonnegative(), reason: z.enum(["record_too_large", "item_too_large", "malformed_record"]), item: z.number().int().nonnegative().optional() }).strict()).max(300),

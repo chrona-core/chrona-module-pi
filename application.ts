@@ -13,6 +13,7 @@ import { createConfiguration, launchConfiguration, THINKING_LEVELS, type Configu
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
 import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
+import { createPiSubagentProgress, projectPiSubagents } from "./subagent-transcript";
 
 import { createRegistration } from "./registration";
 export { REGISTRATION } from "./registration";
@@ -23,7 +24,7 @@ export type ApplicationInput = {
 };
 function authorize(name: ToolName, caller: { kind: string } | undefined, callId: string | undefined) {
   if (name === "settings" || name === "configure" || name === "models") {
-    // The ordinary router admits owner-authority modules to owner-visible tools.
+    // The router admits owner calls and modules whose uses match the configuration tool.
     // A live call receipt is mandatory; no privileged agent-admit callback exists.
     if (!callId || !caller || !["owner", "module"].includes(caller.kind)) throw new PiError("forbidden", "Pi configuration requires an admitted owner call");
   } else if (caller?.kind !== "kernel") throw new PiError("forbidden", "Pi execution endpoints require the kernel");
@@ -44,7 +45,9 @@ export function createPiApplication({ data, options, createProvider, call }: App
   async function event(callbackId: string, value: RuntimeEvent) {
     return call("runtime-callback.event", { callbackId, event: runtimeEventSchema.parse(value) });
   }
-  function runInput(raw: unknown): ProviderRunInput {
+  const liveSubagents = new Map<string, ReturnType<typeof createPiSubagentProgress>>();
+  const transcriptKey = ({ sessionDir, runId }: { sessionDir: string; runId: string }) => JSON.stringify([sessionDir, runId]);
+  function runInput(raw: unknown, subagents: ReturnType<typeof createPiSubagentProgress>): ProviderRunInput {
     const { operationId: _id, configurationRevision: _revision, callbacks, deadline, ...request } = runtimeStartSchema.parse(raw);
     if (!callbacks) throw new PiError("forbidden", "Pi start requires kernel-bound callbacks");
     return { ...request, token: request.token ?? "", deadline: deadline === null ? null : new Date(deadline),
@@ -58,7 +61,10 @@ export function createPiApplication({ data, options, createProvider, call }: App
         return call("tool-delegation.invoke", { reference: tool.reference, ...args });
       },
       events: {
-        async raw(value) { await event(callbacks, { kind: "raw", value: value as Extract<RuntimeEvent, { kind: "raw" }>["value"] }); },
+        async raw(value) {
+          subagents.receive(value);
+          await event(callbacks, { kind: "raw", value: value as Extract<RuntimeEvent, { kind: "raw" }>["value"] });
+        },
         async progress(value) { await event(callbacks, { kind: "progress", value }); },
         async usage(value) { await event(callbacks, { kind: "usage", value }); },
         async resources(value) { await event(callbacks, { kind: "resources", value }); },
@@ -87,11 +93,22 @@ export function createPiApplication({ data, options, createProvider, call }: App
   const operations = createPiOperations(data, async request => {
     if (!request.configurationRevision) throw new PiError("invalid", "Pi launch requires an admitted configuration revision");
     const snapshot = await configuration.snapshot(request.configurationRevision), overrides = runOptionsSchema.parse(request.providerOptions ?? {});
+    if (overrides.chronaRestrictedDelegation && (request.resources !== "minimal" || request.sessionId !== null || !request.deadline || request.images?.length)) {
+      throw new PiError("invalid", "Restricted Pi launch requires a new conversation with minimal resources and a deadline");
+    }
     if (request.model && overrides.model && request.model !== overrides.model) throw new PiError("conflict", "Pi model conflicts with the kernel-pinned model");
     const selected = { ...snapshot.options, ...overrides, configurationRevision: request.configurationRevision, ...(request.model ? { model: request.model } : {}) };
-    return { provider: createProvider(selected), input: runInput({ ...request, providerOptions: {
+    const provider = createProvider(selected), subagents = createPiSubagentProgress();
+    const input = runInput({ ...request, providerOptions: {
       ...(snapshot.effective.thinking ? { thinking: snapshot.effective.thinking } : {}), ...overrides,
-    } }), configuration: launchConfiguration(snapshot, overrides, request.model) };
+    } }, subagents);
+    return { provider: { ...provider, start(run: ProviderRunInput) {
+      const handle = provider.start(run), key = transcriptKey(run);
+      liveSubagents.set(key, subagents);
+      const clear = () => { if (liveSubagents.get(key) === subagents) liveSubagents.delete(key); };
+      void handle.done.then(clear, clear);
+      return handle;
+    } }, input, configuration: launchConfiguration(snapshot, overrides, request.model) };
   }, async (operationId, callbacks, outcome) => { await event(callbacks, { kind: "settled", operationId, outcome }); }, 64, prepareCompletion);
 
   async function inspect(name: "health" | "transcript", args: unknown) {
@@ -108,8 +125,14 @@ export function createPiApplication({ data, options, createProvider, call }: App
       }
     }
     const request = args as { sessionDir: string; limit: number; runId?: string; page?: true; cursor?: string };
-    if (request.page) return piTranscriptPage(request);
-    return readPiTranscript(request);
+    if (request.page) {
+      const page = await piTranscriptPage(request);
+      const envelopeBytes = Buffer.byteLength(JSON.stringify({ ...page, items: [] })) - 2;
+      return { ...page, items: await projectPiSubagents(page.items, { ...request, envelopeBytes }) };
+    }
+    const items = await readPiTranscript(request);
+    const live = request.runId ? liveSubagents.get(transcriptKey({ ...request, runId: request.runId })) : undefined;
+    return projectPiSubagents(items, { ...request, live });
   }
   type Catalog = Awaited<ReturnType<typeof readPiModelCatalog>>;
   const catalogBuilds = new Map<string, Promise<Catalog>>();

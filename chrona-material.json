@@ -50,6 +50,8 @@
     "runtime.fixture.ts",
     "runtime.ts",
     "schema.ts",
+    "subagent-transcript.bun.test.ts",
+    "subagent-transcript.ts",
     "test-entry.ts",
     "test.ts",
     "transcript-sdk.bun.test.ts",
@@ -62,11 +64,11 @@
     },
     {
       "path": "runtime.js",
-      "sha256": "2ced872ed8da97f1e929eccfd7d348793a2a17b79d167554e6e518af8931d938"
+      "sha256": "c49f60735d49592ba2c7b6ce86fbb57c842406a61a22c1b6cda454acd303e8fa"
     },
     {
       "path": "test.js",
-      "sha256": "11cae6289e86495eb5464e61f03e1f5fcf84c5262ebc703ea1197a46eca9262d"
+      "sha256": "71e562e43e174eed6e4e97fdadd27fdf3437a6ca78c66d669bae3c38fbad7b0b"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

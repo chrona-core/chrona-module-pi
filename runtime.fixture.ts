@@ -141,7 +141,7 @@ if (scenario === "invalid") {
   assert.equal((await fetch(await preview({ action: "content", path, revision: fileRevision }))).status, 409);
   await writeFile(join(data, "configuration.json"), "invalid configuration");
   await writeFile(join(data, "session.jsonl"), JSON.stringify({ type: "message", message: { role: "assistant", content: "retained reply" } }) + "\n");
-  assert.deepEqual(await kernel("transcript", { sessionDir: data, limit: 1 }), [{ id: "session.jsonl:0:0", at: "", kind: "text", text: "retained reply" }]);
+  assert.deepEqual(await kernel("transcript", { sessionDir: data, limit: 1 }), [{ id: "session.jsonl:0:0", messageId: "session.jsonl:0", at: "", kind: "text", text: "retained reply" }]);
   finish({ outcome: "finished", sessionId: null, error: null });
   disconnect();
 }

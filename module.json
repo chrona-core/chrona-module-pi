@@ -526,6 +526,9 @@
                     "id": {
                       "type": "string"
                     },
+                    "messageId": {
+                      "type": "string"
+                    },
                     "at": {
                       "type": "string"
                     },
@@ -555,6 +558,9 @@
                     "id": {
                       "type": "string"
                     },
+                    "messageId": {
+                      "type": "string"
+                    },
                     "at": {
                       "type": "string"
                     },
@@ -570,6 +576,19 @@
                     },
                     "args": {
                       "type": "string"
+                    },
+                    "subagent": {
+                      "type": "object",
+                      "required": [
+                        "version"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "number",
+                          "const": 1
+                        }
+                      },
+                      "additionalProperties": true
                     }
                   },
                   "additionalProperties": false
@@ -605,6 +624,78 @@
                     },
                     "error": {
                       "type": "boolean"
+                    },
+                    "batchDetails": {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "total",
+                        "succeeded",
+                        "failed"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "index",
+                              "toolName",
+                              "isError",
+                              "resultText",
+                              "truncated"
+                            ],
+                            "properties": {
+                              "index": {
+                                "type": "integer"
+                              },
+                              "toolName": {
+                                "type": "string",
+                                "enum": [
+                                  "read",
+                                  "grep",
+                                  "find",
+                                  "ls",
+                                  "bash"
+                                ]
+                              },
+                              "isError": {
+                                "type": "boolean"
+                              },
+                              "resultText": {
+                                "type": "string"
+                              },
+                              "truncated": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "succeeded": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "subagent": {
+                      "type": "object",
+                      "required": [
+                        "version"
+                      ],
+                      "properties": {
+                        "version": {
+                          "type": "number",
+                          "const": 1
+                        }
+                      },
+                      "additionalProperties": true
                     }
                   },
                   "additionalProperties": false
@@ -633,6 +724,9 @@
                       ],
                       "properties": {
                         "id": {
+                          "type": "string"
+                        },
+                        "messageId": {
                           "type": "string"
                         },
                         "at": {
@@ -664,6 +758,9 @@
                         "id": {
                           "type": "string"
                         },
+                        "messageId": {
+                          "type": "string"
+                        },
                         "at": {
                           "type": "string"
                         },
@@ -679,6 +776,19 @@
                         },
                         "args": {
                           "type": "string"
+                        },
+                        "subagent": {
+                          "type": "object",
+                          "required": [
+                            "version"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "number",
+                              "const": 1
+                            }
+                          },
+                          "additionalProperties": true
                         }
                       },
                       "additionalProperties": false
@@ -714,6 +824,78 @@
                         },
                         "error": {
                           "type": "boolean"
+                        },
+                        "batchDetails": {
+                          "type": "object",
+                          "required": [
+                            "items",
+                            "total",
+                            "succeeded",
+                            "failed"
+                          ],
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "index",
+                                  "toolName",
+                                  "isError",
+                                  "resultText",
+                                  "truncated"
+                                ],
+                                "properties": {
+                                  "index": {
+                                    "type": "integer"
+                                  },
+                                  "toolName": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "grep",
+                                      "find",
+                                      "ls",
+                                      "bash"
+                                    ]
+                                  },
+                                  "isError": {
+                                    "type": "boolean"
+                                  },
+                                  "resultText": {
+                                    "type": "string"
+                                  },
+                                  "truncated": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "total": {
+                              "type": "integer"
+                            },
+                            "succeeded": {
+                              "type": "integer"
+                            },
+                            "failed": {
+                              "type": "integer"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "subagent": {
+                          "type": "object",
+                          "required": [
+                            "version"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "number",
+                              "const": 1
+                            }
+                          },
+                          "additionalProperties": true
                         }
                       },
                       "additionalProperties": false
@@ -1425,7 +1607,7 @@
     "runtime-callback.before-agent-start",
     "tool-delegation.invoke"
   ],
-  "scopes": [],
+  "admin": false,
   "packages": [],
   "secrets": [],
   "effects": [

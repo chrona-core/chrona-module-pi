@@ -7,7 +7,7 @@
 - **ID 前缀**：`PI`
 - **最近核对**：2026-12-05（commit: `34af5f8`，含当前工作区未提交改动）
 
-本次仅静态核对源码、公共合同与 `*.bun.test.ts` 的实际断言。`tested` 表示有明确对应且未跳过的断言，本次未运行测试，未确认通过或实际环境验收。
+初版静态核对源码、公共合同与 `*.bun.test.ts` 的实际断言。`tested` 表示有明确对应且未跳过的断言。PI-025 已通过 Pi 1.8.0 与 `pi-subagents` 0.90.0 格式的 fixture 和 SDK 边界检查。
 
 ## 1. 职责范围与非目标
 
@@ -36,13 +36,14 @@
 | PI-015 | completion 尚未完成或发生明确失败 | `abort` 或到达超时，再查询 `status` | 确认停止后为 `failed` 或 `timed_out`，可释放且保持原终态 | 停止未知时 `failure:true`、`outcome:null`，继续占用容量，拒绝释放和重复执行 | `Unit` `completions.bun.test.ts` — `pending completion is controllable through the shared journal and abort acknowledgement cannot release it`、`a confirmed completion $code persists its $outcome outcome without a result`、`unverified stop stays unknown, consumes capacity and refuses release or replay across restart` | `tested` |
 | PI-016 | 有已准入的 Run、交互请求或工具调用 | 接收 raw、question、interrupt、启动 hook、已选择工具调用 | 回调传递原 Run 身份；交互返回类型化答复，工具调用保持已准入的范围 | 未绑定工具请求被拒绝；取消或过期交互不可继续产生有效批准 | `Unit` `application.bun.test.ts` — `questions, interrupts, start hooks and delegated tools stay bound to their admitted Run`、`launch snapshots model/thinking/profile; callbacks bind raw and questions to the supplied identity`；`Integration` `integration/agent-respond-admission.bun.test.ts` — `expired actual Pi question rejects before admission without consuming its key` | `tested` |
 | PI-017 | 交互响应已准入但调用方丢失回复 | 按原请求重试 | 已接受的响应返回原回执，进程收到答复一次 | 交互投递失败且未确认时保持 `unknown`，不得自行重复答复 | `Integration` `integration/agent-respond-admission.bun.test.ts` — `lost accepted response replays after expiry without answering the fake process twice`、`answer delivery failure preserves an unsettled receipt and never replays the side effect` | `tested` |
-| PI-018 | 会话历史超过单次回复边界 | `transcript` 读取尾部及使用分页游标 | 尾部明确提示缺口，分页按序返回完整 UTF-8 项，SDK 仍可响应 status 和控制 | 超大历史不会导致模块失联；不完整记录不作为完整历史返回 | `Integration` `transcript-sdk.bun.test.ts` — `actual SDK keeps the same live Pi host responsive after oversized transcript; pages preserve the complete UTF-8 transcript` | `tested` |
+| PI-018 | 会话历史超过单次回复边界 | `transcript` 读取尾部及使用分页游标 | 尾部明确提示缺口，分页按序返回完整 UTF-8 项。分页及尾部保留相同的模型输出 `messageId`。SDK 仍可响应 status 和控制 | 超大历史不会导致模块失联。不完整记录不作为完整历史返回 | `Integration` `transcript-sdk.bun.test.ts` 与 `integration/agent-module-calls.bun.test.ts` — `[PI-018]` | `tested` |
 | PI-019 | 有当前 Provider revision | `inspect` v1 查询 `environment`、`directories`、`file`、`preview` | 返回执行环境、目录或文件信息、预览引用 | 不支持的查询或 scope 返回 `invalid`；文件不可用时返回明确失败 | `API` `runtime.bun.test.ts`（`[PI-019]`，环境、目录、文件、预览消费与 revision 变化） | `tested` |
 | PI-020 | 浏览器资源可用 | 调用 `browser_screenshot` | 保存指定视口 PNG，返回路径与图像内容 | 未配置浏览器时工具不存在；不允许的目标返回拒绝 | `Unit` `browser-tools.bun.test.ts` — `without a browser the tool does not exist`、`screenshots pages on this machine at the asked viewport, returns the image and keeps the file; other hosts are refused` | `tested` |
 | PI-021 | 健康探测或模型目录查询遇到异常 | 查询 `health` / `inspect` | 公开结构化不可用状态及固定错误，运行日志包含相应失败事件和原因 | 隐藏私有后端细节，未知操作使用 `unknown` | `API` `runtime.bun.test.ts`（`[PI-021]`，健康与模型目录失败、结构化日志和未知操作） | `tested` |
-| PI-022 | 已准入 Provider 或正在运行的会话 | `inspect` v1 查询 `models` 或 `context` | 从 Provider scope 返回模型页及 effort 选项，从 run scope 返回当前窗口用量 | 已至模型页末尾时 `nextCursor:null` | `Integration` `integration/agent-module-calls.bun.test.ts` — `SDK Agent contexts preserve ownership, selected tools, scoped reads, interactions and confirmed stop evidence` | `tested` |
+| PI-022 | 已准入 Provider 或正在运行的会话 | `inspect` v1 查询 `models` 或 `context` | 从 Provider scope 返回模型页及 effort 选项，从 run scope 返回当前窗口用量 | 已至模型页末尾时 `nextCursor:null` | `Integration` `integration/agent-module-calls.bun.test.ts` — `[PI-022]` | `tested` |
 | PI-023 | 模型分页期间配置变化，或 Pi 当前用量无法估计 | 继续检查模型或会话用量 | 新配置使用对应模型目录；未知 token 用量允许 null | 游标与所查询的 revision 不一致时返回 `conflict`，不可用模型目录明确失败 | `API` `runtime.bun.test.ts`（`[PI-023]`，配置 revision 隔离、目录失败和未知用量） | `tested` |
 | PI-024 | 对话或 completion 占用并发容量 | 有效终态形成后准入另一个操作 | 原操作仍可查询，但终态不再占用并发容量，新操作可以开始 | 未确认终态仍占用容量；容量不足返回 `capacity` | `Unit` `operations.bun.test.ts`（`[PI-024]`，覆盖双向容量争用、停止未确认、终态释放及历史查询） | `tested` |
+| PI-025 | Pi `subagent` 工具通过 `pi-subagents` 发起前台单代理或工作流 | 运行期间及结果落盘后读取 `transcript` | 使用既有 tool/result 项发布 Pi 投影。独立调用沿用 Pi `callId`，工作流子项以父调用和 `workflowChildren.childId` 生成稳定子 `callId`，共享父 `batchId`。RPC 部分结果中的进度及 JSONL 工具结果中的终态和工具摘要经脱敏与共享契约裁剪 | 工作流进行中的 metadata 只提供状态与活动计数，缺少步骤时保留可用摘要。Pi 抛错丢弃工作流详情时，历史保留普通错误结果。管理调用及未知格式保持普通工具项，分页空间不足时保留原始项和游标 | `Unit` / `API` `subagent-transcript.bun.test.ts`、`Integration` `transcript-sdk.bun.test.ts`（`[PI-025]`） | `tested` |
 
 ## 3. 模块级不变量与状态转换
 
@@ -75,3 +76,4 @@
 | 日期 | 涉及 ID | 变更说明 |
 | :--- | :--- | :--- |
 | 2026-12-05 | PI-001 至 PI-024 | 初版建立，记录当前实现、明确测试映射及待补验证 |
+| 2026-12-07 | PI-025 | 在 transcript 端点发布前台 Pi 子代理的有界投影 |

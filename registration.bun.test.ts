@@ -57,6 +57,21 @@ test("agent.register advertises only archived revisions in the order settings ar
   }
 });
 
+test("Pi 0.85.0 does not advertise restricted delegation", async () => {
+  const data = await mkdtemp(join(tmpdir(), "chrona-pi-legacy-registration-"));
+  try {
+    const configuration = createConfiguration(data, { expectedVersion: "0.85.0", agentDir: data, chronaExtension: "", agentUrl: "" });
+    const registered: ReturnType<typeof agentProviderRegisterInput.parse>[] = [];
+    const registration = createRegistration(configuration, async (_target, args) => {
+      registered.push(agentProviderRegisterInput.parse(args));
+      return {};
+    });
+    await registration.activate();
+    expect(registered[0]?.capabilities.conversation).toBe(true);
+    expect(registered[0]?.capabilities.restrictedDelegation).toBeUndefined();
+  } finally { await rm(data, { recursive: true, force: true }); }
+});
+
 test("remote Pi health maps availability and directory policy to its supported capabilities", async () => {
   const root = await mkdtemp(join(tmpdir(), "chrona-pi-remote-capabilities-"));
   const token = "synthetic-remote-capability-fixture";
