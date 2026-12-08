@@ -577,6 +577,9 @@
                     "args": {
                       "type": "string"
                     },
+                    "output": {
+                      "type": "string"
+                    },
                     "subagent": {
                       "type": "object",
                       "required": [
@@ -775,6 +778,9 @@
                           "type": "string"
                         },
                         "args": {
+                          "type": "string"
+                        },
+                        "output": {
                           "type": "string"
                         },
                         "subagent": {

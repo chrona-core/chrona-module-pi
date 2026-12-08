@@ -13,7 +13,7 @@ import { createConfiguration, launchConfiguration, THINKING_LEVELS, type Configu
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
 import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
-import { createPiSubagentProgress, projectPiSubagents } from "./subagent-transcript";
+import { createPiToolProgress, projectPiSubagents } from "../chrona-provider-kit/src/drivers/pi/adapter/subagent-transcript";
 
 import { createRegistration } from "./registration";
 export { REGISTRATION } from "./registration";
@@ -45,9 +45,9 @@ export function createPiApplication({ data, options, createProvider, call }: App
   async function event(callbackId: string, value: RuntimeEvent) {
     return call("runtime-callback.event", { callbackId, event: runtimeEventSchema.parse(value) });
   }
-  const liveSubagents = new Map<string, ReturnType<typeof createPiSubagentProgress>>();
+  const liveTools = new Map<string, ReturnType<typeof createPiToolProgress>>();
   const transcriptKey = ({ sessionDir, runId }: { sessionDir: string; runId: string }) => JSON.stringify([sessionDir, runId]);
-  function runInput(raw: unknown, subagents: ReturnType<typeof createPiSubagentProgress>): ProviderRunInput {
+  function runInput(raw: unknown, tools: ReturnType<typeof createPiToolProgress>): ProviderRunInput {
     const { operationId: _id, configurationRevision: _revision, callbacks, deadline, ...request } = runtimeStartSchema.parse(raw);
     if (!callbacks) throw new PiError("forbidden", "Pi start requires kernel-bound callbacks");
     return { ...request, token: request.token ?? "", deadline: deadline === null ? null : new Date(deadline),
@@ -62,7 +62,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
       },
       events: {
         async raw(value) {
-          subagents.receive(value);
+          tools.receive(value);
           await event(callbacks, { kind: "raw", value: value as Extract<RuntimeEvent, { kind: "raw" }>["value"] });
         },
         async progress(value) { await event(callbacks, { kind: "progress", value }); },
@@ -98,14 +98,14 @@ export function createPiApplication({ data, options, createProvider, call }: App
     }
     if (request.model && overrides.model && request.model !== overrides.model) throw new PiError("conflict", "Pi model conflicts with the kernel-pinned model");
     const selected = { ...snapshot.options, ...overrides, configurationRevision: request.configurationRevision, ...(request.model ? { model: request.model } : {}) };
-    const provider = createProvider(selected), subagents = createPiSubagentProgress();
-    const input = runInput({ ...request, providerOptions: {
+    const provider = createProvider(selected), tools = createPiToolProgress();
+    const input = runInput({ ...request, ...(overrides.chronaRestrictedDelegation && overrides.model ? { model: overrides.model } : {}), providerOptions: {
       ...(snapshot.effective.thinking ? { thinking: snapshot.effective.thinking } : {}), ...overrides,
-    } }, subagents);
+    } }, tools);
     return { provider: { ...provider, start(run: ProviderRunInput) {
       const handle = provider.start(run), key = transcriptKey(run);
-      liveSubagents.set(key, subagents);
-      const clear = () => { if (liveSubagents.get(key) === subagents) liveSubagents.delete(key); };
+      liveTools.set(key, tools);
+      const clear = () => { if (liveTools.get(key) === tools) liveTools.delete(key); };
       void handle.done.then(clear, clear);
       return handle;
     } }, input, configuration: launchConfiguration(snapshot, overrides, request.model) };
@@ -131,7 +131,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
       return { ...page, items: await projectPiSubagents(page.items, { ...request, envelopeBytes }) };
     }
     const items = await readPiTranscript(request);
-    const live = request.runId ? liveSubagents.get(transcriptKey({ ...request, runId: request.runId })) : undefined;
+    const live = request.runId ? liveTools.get(transcriptKey({ ...request, runId: request.runId })) : undefined;
     return projectPiSubagents(items, { ...request, live });
   }
   type Catalog = Awaited<ReturnType<typeof readPiModelCatalog>>;

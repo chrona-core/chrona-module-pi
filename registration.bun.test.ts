@@ -80,7 +80,7 @@ test("remote Pi health maps availability and directory policy to its supported c
     await mkdir(workspace);
     const browsers = await Promise.all([createDirectoryBrowser(workspace), createDirectoryBrowser(workspace, [workspace])]);
     const capabilities = agentProviderCapabilitiesSchema.parse({
-      conversation: true, completion: false, native: false, images: false, interactions: false, resume: true, liveTranscript: true,
+      conversation: true, completion: false, native: false, images: true, interactions: false, resume: true, liveTranscript: true,
     });
     await fc.assert(fc.asyncProperty(fc.boolean(), fc.boolean(), fc.boolean(), async (available, restricted, hook) => {
       const directories = browsers[Number(restricted)]!;

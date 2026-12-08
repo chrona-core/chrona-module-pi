@@ -97,7 +97,10 @@ test("[PI-025] Pi RPC progress and saved tool results project a single subagent 
     expect(firstStep).toMatchObject({ kind: "tool", tool: "read" });
     expect(JSON.stringify(live)).not.toContain("fixture-only-secret");
     expect(f.rawEvents).toContainEqual({ kind: "raw", value: partial });
-    const final = { mode: "single", runId: "extension-run-id", results: [compactChild("researcher", { finalOutput: "Sources checked",
+    const { progressText: _progressText, ...outputProgress } = progress;
+    await f.raw(update(callId, args, { mode: "single", results: [], progress: [{ ...outputProgress, recentOutput: ["First line", "Found a source"] }] }, "(running...)"));
+    expect(projections(await f.tail())[0]).toMatchObject({ status: "running", summary: "Found a source" });
+    const final = { mode: "single", asyncId: null, runId: "extension-run-id", results: [compactChild("researcher", { finalOutput: "Sources checked",
       toolCalls: [{ text: "read notes.md", expandedText: "read private/notes.md" }], sessionFile: "/private/child.jsonl" })] };
     await f.raw(end(callId, "Sources checked", final));
     expect(projections(await f.tail())[0]).toMatchObject({ status: "completed", id: callId });
@@ -106,6 +109,40 @@ test("[PI-025] Pi RPC progress and saved tool results project a single subagent 
     expect(saved).toMatchObject({ id: callId, callId, status: "completed", endedAt: at, summary: "Sources checked", steps: [{ kind: "tool", text: "read notes.md" }] });
     expect(saved).not.toHaveProperty("runId");
     expect(JSON.stringify(saved)).not.toContain("/private/");
+  } finally { await f.close(); }
+});
+
+test("[PI-025] async acknowledgements stay ordinary and foreground fallback keeps only child output", async () => {
+  const f = await setup();
+  try {
+    const args = { agent: "reviewer", task: "Review" };
+    const payload = { mode: "single", results: [compactChild("reviewer", {})] };
+    const raw = "Run fan-out: 2/8 used, 6 remaining\n**Answer**\n\nMission: improve the tests\n…\nFull output: /tmp/output.md (1 KB, 5 lines). Read it if needed.\nMission: mission-123 (running)";
+    await f.append(assistant("foreground", args), savedResult("foreground", raw, payload),
+      assistant("background", { ...args, async: true }), savedResult("background", "Queued", { ...payload, asyncId: "queued-id" }));
+    await f.raw(end("background", "Queued", { ...payload, asyncId: "queued-id" }));
+    expect(projections(await f.tail()).every(item => item.callId !== "background")).toBe(true);
+    const history = await f.tail(30, null);
+    expect(projections(history).filter(item => item.kind === "result")).toMatchObject([
+      { callId: "foreground", status: "completed", summary: "**Answer**\n\nMission: improve the tests\n…" },
+    ]);
+    expect(history.find(item => item.kind === "result" && item.callId === "foreground")).toMatchObject({ text: raw });
+  } finally { await f.close(); }
+});
+
+test("[SDK-070] ordinary Pi tool output updates the active call before the result", async () => {
+  const f = await setup();
+  try {
+    const callId = "call_bash", toolName = "bash";
+    await f.append(assistant(callId, { command: "fixture" }, toolName));
+    const partial = (output: string) => f.raw({ type: "tool_execution_update", toolCallId: callId, toolName, partialResult: { content: text(output) } });
+    await partial("First chunk");
+    expect((await f.tail())[0]).toMatchObject({ kind: "tool", callId, output: "First chunk" });
+    await partial("First chunk\nSecond chunk");
+    expect((await f.tail())[0]).toMatchObject({ output: "First chunk\nSecond chunk" });
+    expect((await f.page()).items[0]).not.toHaveProperty("output");
+    await f.raw({ type: "tool_execution_end", toolCallId: callId, toolName });
+    expect((await f.tail())[0]).not.toHaveProperty("output");
   } finally { await f.close(); }
 });
 
@@ -152,11 +189,13 @@ test("[PI-025] pi-subagents workflowChildren matches parallel RPC progress and s
     expect(live[1]).not.toHaveProperty("steps");
     expect(new Set(live.map(child => child.callId)).size).toBe(2);
     expect(live.every(child => child.callId === child.id)).toBe(true);
-    const final = workflow([
+    const final = { asyncId: null, ...workflow([
       { childId: "review-notes", runId: "extension-reviewer", agent: "reviewer", state: "failed" },
       { childId: "find-sources", runId: "extension-scout", agent: "scout", state: "completed" },
     ], [compactChild("reviewer", { workflowKey: "review-notes", exitCode: 1, error: "Child error" }),
-      compactChild("scout", { workflowKey: "find-sources", finalOutput: "Sources found" })], true);
+      compactChild("scout", { workflowKey: "find-sources", finalOutput: "Sources found" })], true) };
+    await f.raw(end(batchId, "Workflow finished", final));
+    expect(projections(await f.tail(4))).toEqual(expect.arrayContaining([expect.objectContaining({ status: "completed", summary: "Sources found" })]));
     await f.append(savedResult(batchId, "Workflow finished", final));
     const page = await f.page(12);
     const saved = projections(page.items).filter(item => item.kind === "result");
