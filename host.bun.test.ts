@@ -27,7 +27,7 @@ test("Pi startup uses its private configuration and local extension resources", 
     const options = await readPiHostConfiguration(data);
     expect(options).toMatchObject({ command: "/configured/pi", agentUrl: "http://127.0.0.1:3000/api/steward-agent", executionMode: "trusted-local" });
     expect(options.chronaExtension).toEndWith("adapter/resources/chrona-tools.mjs");
-    expect(options.browserExtension).toEndWith("adapter/resources/browser-tools.ts");
+    expect(options.browserExtension).toEndWith("adapter/resources/browser-tools.mjs");
     expect(process.env.CHRONA_UNSAFE_CARRIER).not.toBe("ignored");
     await writeFile(join(data, "pi-host.json"), JSON.stringify({ command: "/configured/pi" }));
     const previous = process.env.CHRONA_KERNEL_URL;

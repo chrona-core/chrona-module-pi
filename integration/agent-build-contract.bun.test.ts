@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { moduleManifestSchema, runtimeStartSchema } from "@chrona/contracts/steward";
-import { buildPiApplication, parameters } from "../build";
+import { buildPiApplication, packagePiApplication, parameters } from "../build";
 import { validateToolArgs } from "../../Chrona/packages/kernel/src/modules/module-tool-contract";
 
 test("built external Pi exposes structured kernel endpoints and owner configuration", async () => {
@@ -38,7 +38,7 @@ test("Pi manifest schemas retain null and nested structured JSON unions", () => 
 });
 
 
-test("Pi builds the requested staging sources after its builder has been imported", async () => {
+test("[PI-001] Pi builds staging sources and packages the default browser extension", async () => {
   const root = await mkdtemp("/tmp/chrona-pi-target-source-");
   try {
     await cp(new URL("..", import.meta.url).pathname, root, {
@@ -46,7 +46,8 @@ test("Pi builds the requested staging sources after its builder has been importe
     });
     await writeFile(join(root, "runtime.ts"), 'console.log("explicit staged runtime source");');
     await writeFile(join(root, "test.ts"), 'console.log("explicit staged test source");');
-    await buildPiApplication(root);
+    const material = await packagePiApplication(root);
+    expect(material.artifacts.map(artifact => artifact.path)).toContain("adapter/resources/browser-tools.mjs");
     expect(await readFile(join(root, "runtime.js"), "utf8")).toContain("explicit staged runtime source");
     expect(await readFile(join(root, "test.js"), "utf8")).toContain("explicit staged test source");
   } finally { await rm(root, { recursive: true, force: true }); }

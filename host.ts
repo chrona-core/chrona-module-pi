@@ -32,7 +32,7 @@ export async function readPiHostConfiguration(dataDir: string): Promise<PiProvid
   }
   return {
     chronaExtension: fileURLToPath(new URL("./adapter/resources/chrona-tools.mjs", import.meta.url)),
-    browserExtension: fileURLToPath(new URL("./adapter/resources/browser-tools.ts", import.meta.url)),
+    browserExtension: fileURLToPath(new URL("./adapter/resources/browser-tools.mjs", import.meta.url)),
     workspaceRoot: resolve(dataDir, "workspaces"),
     processHelper: process.env.CHRONA_PROCESS_HELPER,
     executionMode: "trusted-local",

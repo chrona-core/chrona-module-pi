@@ -4,7 +4,7 @@
 
 `adapter/` 是 Pi RPC、completion、transcript、会话恢复、扩展资源和测试的源码。`bun build.ts` 将 adapter 和用到的 Chrona 私有源码编入发行制品，并按实际输出生成材料记录。源码构建和测试需要开发环境解析同级 Chrona 的通用包及 SDK。发行包用冻结的 `bun.lock` 从 npm 安装 Zod，运行时由宿主提供 `chrona` SDK。
 
-`host.ts` 从应用私有数据目录的 `pi-host.json` 读取启动配置。设置绝对 `command`；旧配置中的 `agentUrl` 可保留，Run 工具通过 SDK 委托执行；可设置 `agentDir`、`expectedVersion`、`model`、`resourcesFile`、`webExtension`、`browserExtension`、`workspaceRoot`。Chrona/浏览器扩展默认取本应用 `adapter/resources/`，`processHelper` 默认取通用宿主给出的 `CHRONA_PROCESS_HELPER`。可选 `environment` 只接收 `PI_MODEL_ENVIRONMENT_KEYS` 列出的 Pi 模型环境；包含凭据时此文件须由运行用户私有保存。配置文件应为 mode 600，不写入源码或日志。启动通过普通 ModuleEntry/sandbox；generation 与后代停止回执复用通用宿主能力。
+`host.ts` 从应用私有数据目录的 `pi-host.json` 读取启动配置。设置绝对 `command`；旧配置中的 `agentUrl` 可保留，Run 工具通过 SDK 委托执行；可设置 `agentDir`、`expectedVersion`、`model`、`resourcesFile`、`webExtension`、`browserExtension`、`workspaceRoot`。Chrona/浏览器扩展默认取本应用 `adapter/resources/`，`processHelper` 默认取通用宿主给出的 `CHRONA_PROCESS_HELPER`。可选 `environment` 只接收 `PI_MODEL_ENVIRONMENT_KEYS` 列出的 Pi 模型环境；包含凭据时此文件须由运行用户私有保存。配置文件应为 mode 600，不写入源码或日志。启动通过普通 ModuleEntry/sandbox；generation 与后代停止回执复用通用宿主能力。macOS 使用原生 guardian 验证本次活动 Pi 的进程组停止后结算，后续轮次从磁盘续接。重启对账仍要求持久后代停止回执。
 
 `expectedVersion` 默认是 `1.5.2`。支持原生工具搜索的 Pi 按 Chrona 模块分组延迟加载 Run 工具。显式固定 `0.85.0` 时，工具直接注册。
 

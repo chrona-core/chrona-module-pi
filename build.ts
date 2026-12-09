@@ -40,11 +40,12 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
       }));
     } }] });
   if (!result.success) throw new AggregateError(result.logs, "Pi module build failed");
-  const bridge = await Bun.build({ entrypoints: [join(import.meta.dir, "../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts")],
-    target: "node", outdir: join(outputDir, "adapter/resources"), naming: "chrona-tools.mjs", plugins: [{ name: "chrona-sdk-transport", setup(builder) {
+  const extensions = await Bun.build({ entrypoints: [join(import.meta.dir, "../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts"),
+    join(sourceDir, "adapter/resources/browser-tools.ts")],
+    target: "node", outdir: join(outputDir, "adapter/resources"), naming: "[name].mjs", plugins: [{ name: "chrona-sdk-transport", setup(builder) {
       builder.onResolve({ filter: /^chrona\/transport$/ }, args => ({ path: Bun.resolveSync(args.path, import.meta.dir) }));
     } }] });
-  if (!bridge.success) throw new AggregateError(bridge.logs, "Pi tool extension build failed");
+  if (!extensions.success) throw new AggregateError(extensions.logs, "Pi tool extension build failed");
   for (const name of ["runtime.js", "test.js"]) {
     const path = join(outputDir, name); await writeFile(path, (await readFile(path, "utf8")).replace(/[\t ]+$/gm, ""));
   }
@@ -56,6 +57,6 @@ export async function packagePiApplication(directory = import.meta.dir) {
   await buildPiApplication(directory);
   await writeFile(join(directory, "THIRD-PARTY-NOTICES.txt"),
     await readFile(join(import.meta.dir, "../Chrona/LICENSE"), "utf8"));
-  return stageModuleMaterial(directory, { artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "THIRD-PARTY-NOTICES.txt"], build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
+  return stageModuleMaterial(directory, { artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "adapter/resources/browser-tools.mjs", "THIRD-PARTY-NOTICES.txt"], build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
 }
 if (import.meta.main) await packagePiApplication(process.argv[2] ?? import.meta.dir);

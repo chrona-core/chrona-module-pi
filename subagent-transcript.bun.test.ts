@@ -112,18 +112,34 @@ test("[PI-025] Pi RPC progress and saved tool results project a single subagent 
   } finally { await f.close(); }
 });
 
-test("[PI-025] async acknowledgements stay ordinary and foreground fallback keeps only child output", async () => {
+test("[PI-025] background completion updates the original card in live and saved transcripts", async () => {
   const f = await setup();
   try {
     const args = { agent: "reviewer", task: "Review" };
     const payload = { mode: "single", results: [compactChild("reviewer", {})] };
     const raw = "Run fan-out: 2/8 used, 6 remaining\n**Answer**\n\nMission: improve the tests\n…\nFull output: /tmp/output.md (1 KB, 5 lines). Read it if needed.\nMission: mission-123 (running)";
     await f.append(assistant("foreground", args), savedResult("foreground", raw, payload),
-      assistant("background", { ...args, async: true }), savedResult("background", "Queued", { ...payload, asyncId: "queued-id" }));
-    await f.raw(end("background", "Queued", { ...payload, asyncId: "queued-id" }));
-    expect(projections(await f.tail()).every(item => item.callId !== "background")).toBe(true);
+      assistant("background", { ...args, async: true }));
+    const launch = { mode: "single", results: [], asyncId: "queued-id" };
+    const receipt = "Run fan-out: 1/8 used, 7 remaining\nAsync: reviewer [queued-id]";
+    await f.raw(end("background", receipt, launch));
+    expect(projections(await f.tail()).find(item => item.callId === "background")).toMatchObject({ id: "queued-id", status: "running", prompt: "Review" });
+    await f.append(savedResult("background", receipt, launch),
+      assistant("workflow", { workflow: true, async: true }), savedResult("workflow", "Async workflow [flow-id]", { mode: "workflow", results: [], asyncId: "flow-id" }));
+    const before = await f.tail(30, null);
+    expect(projections(before).find(item => item.callId === "background" && item.kind === "result")).toMatchObject({ id: "queued-id", status: "running", startedAt: at });
+    expect(projections(before).find(item => item.callId === "workflow" && item.kind === "result")).toMatchObject({ id: "flow-id", title: "Workflow", status: "running" });
+    await f.append(message({ role: "assistant", content: text("Parent output") }), {
+      type: "custom_message", customType: "subagent-notify", timestamp: at, display: false,
+      details: { runs: [{ agent: "reviewer", runId: "queued-id", status: "completed" }, { agent: "workflow", runId: "flow-id", status: "failed" }] },
+      content: "Background tasks completed (2): **reviewer**, **workflow**\n\n1. reviewer\nFindings ready\nRetention-managed async directory: /private/run\n\n2. workflow\nError: Child failed\n\nParent action: report results.",
+    });
     const history = await f.tail(30, null);
-    expect(projections(history).filter(item => item.kind === "result")).toMatchObject([
+    expect(projections(history).find(item => item.callId === "background" && item.kind === "result")).toMatchObject({ id: "queued-id", status: "completed", summary: "Findings ready", prompt: "Review", endedAt: at });
+    expect(projections(history).find(item => item.callId === "flow-id")).toMatchObject({ status: "failed", title: "Workflow", error: "Child failed", endedAt: at });
+    expect(JSON.stringify(projections(history))).not.toContain("/private/");
+    expect(projections((await f.page()).items).find(item => item.callId === "queued-id")).toMatchObject({ status: "completed", prompt: "Review" });
+    expect(projections(history).filter(item => item.kind === "result" && item.callId === "foreground")).toMatchObject([
       { callId: "foreground", status: "completed", summary: "**Answer**\n\nMission: improve the tests\n…" },
     ]);
     expect(history.find(item => item.kind === "result" && item.callId === "foreground")).toMatchObject({ text: raw });

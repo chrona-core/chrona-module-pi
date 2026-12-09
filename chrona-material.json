@@ -58,16 +58,20 @@
   ],
   "artifacts": [
     {
+      "path": "adapter/resources/browser-tools.mjs",
+      "sha256": "4a7e7becc15e35cbb29ccfc2faa10a61245ec8d22cbd428c0582f5ae320ca2aa"
+    },
+    {
       "path": "adapter/resources/chrona-tools.mjs",
       "sha256": "a62485218feb5167dd28d60ac3d5865783a9c3ed05f57b4b97eed069d042bba5"
     },
     {
       "path": "runtime.js",
-      "sha256": "5cc3ff33013017c46b6a170798691027e239180edc7e6b5d54b8d76c0b728747"
+      "sha256": "d5c1861f307cd72394a5917f540c411992be2126ec66d8264604df423e3ae628"
     },
     {
       "path": "test.js",
-      "sha256": "d8dcd683d8c6dd41bae1d52676c51db45a485d78f0ccc787e2856ccf3b688333"
+      "sha256": "29e21617fd6df574cef556466e9252a9078e60e4f0e91bbb56a33a6e3d206c99"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

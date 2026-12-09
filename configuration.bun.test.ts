@@ -41,9 +41,10 @@ test("normal current-user default remains implicit so Pi may create it on first 
   expect((await config.snapshot()).options.agentDir).toBe(f.profile);
   expect((await config.configure({})).effective.profileSource).toBe("env.PI_CODING_AGENT_DIR");
 });
-test("local model options expose only validated IDs; unsafe paths and files are rejected", async () => {
+test("[PI-006] local model discovery tolerates a missing models.json and rejects unsafe files", async () => {
   const f = await setup();
   const discovery = createConfiguration(f.data, { ...f.options, command: undefined });
+  expect(await discovery.models()).toMatchObject({ items: [{ id: "local/first", source: "settings.json" }], warnings: [] });
   await writeFile(join(f.profile, "models.json"), JSON.stringify({ providers: { custom: { apiKey: "private-models-value", baseUrl: "https://private.invalid", models: [{ id: "second", name: "private-label" }, { id: "https://credential.invalid" }, { id: "second" }] } } }));
   await writeFile(join(f.profile, "auth.json"), "not-readable-by-discovery");
   const models = await discovery.models();
