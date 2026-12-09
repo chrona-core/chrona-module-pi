@@ -539,9 +539,37 @@
                     "text": {
                       "type": "string"
                     },
+                    "thinking": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "partial": {
                       "type": "boolean",
                       "const": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "kind",
+                    "inputDigest"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "user"
+                    },
+                    "inputDigest": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": false
@@ -742,9 +770,37 @@
                         "text": {
                           "type": "string"
                         },
+                        "thinking": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "partial": {
                           "type": "boolean",
                           "const": true
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "kind",
+                        "inputDigest"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "inputDigest": {
+                          "type": "string"
                         }
                       },
                       "additionalProperties": false
