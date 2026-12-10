@@ -261,7 +261,7 @@ test.each(["1.5.2", "1.8.0"])("Pi %s health reuses its version observation acros
   await mkdir(profile); await writeFile(extension, "");
   await writeFile(command, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nif(!process.argv.includes('--version'))throw Error('Health must not start a model');\nappendFileSync(${JSON.stringify(counter)},'probe\\n');console.log(${JSON.stringify(version)});\n`, {mode:0o755});
   const { createPiProvider } = await import("../chrona-provider-kit/src/drivers/pi/adapter/index");
-  const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: version, model: "fake/model", chronaExtension: extension, agentUrl: "http://127.0.0.1:3101/api/steward-agent" }, createProvider: createPiProvider, call: async () => ({}) });
+  const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: "1.5.0", model: "fake/model", chronaExtension: extension, agentUrl: "http://127.0.0.1:3101/api/steward-agent" }, createProvider: createPiProvider, call: async () => ({}) });
   try {
     await app.activate();
     expect(await app.handle("health", {}, kernel)).toMatchObject({available:true,complete:true});

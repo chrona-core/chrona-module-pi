@@ -29,7 +29,7 @@ mock.module("../chrona-provider-kit/src/drivers/pi/adapter/index", () => ({ piTr
     return { defaultModel: selected, models: [...firstPage(selected), model("tail/model")] };
   },
   piLaunchConfig: (options: Record<string, unknown>) => options,
-  piCompletionVersionError() { return null; },
+  async piCompletionUnavailable() { return null; },
   createPiSessions() {
     return {
       async close() {},
