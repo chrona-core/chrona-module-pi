@@ -1,5 +1,5 @@
 import { chrona, on, onDisconnect, ModelError, type CallTarget } from "chrona";
-import { createPiDriver } from "../chrona-provider-kit/src/drivers/pi";
+import { createPiDriver } from "@chrona/provider-kit/drivers/pi";
 import { createPiApplication, publicError } from "./application";
 import { createBrowsers } from "./browser";
 import { readPiHostConfiguration } from "./host";

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
+import type { PiProviderOptions } from "@chrona/provider-kit/drivers/pi/adapter/index";
 import type { ProviderAdapter, ProviderRunInput } from "@chrona/contracts/steward";
 import { createPiApplication, publicError, REGISTRATION, type ApplicationInput } from "./application";
 import { manifest } from "./build";
@@ -260,7 +260,7 @@ test.each(["1.5.2", "1.8.0"])("Pi %s health reuses its version observation acros
   const profile = join(data, "profile"), command = join(data, "pi"), extension = join(data, "extension.ts"), counter = join(data, "probes");
   await mkdir(profile); await writeFile(extension, "");
   await writeFile(command, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nif(!process.argv.includes('--version'))throw Error('Health must not start a model');\nappendFileSync(${JSON.stringify(counter)},'probe\\n');console.log(${JSON.stringify(version)});\n`, {mode:0o755});
-  const { createPiProvider } = await import("../chrona-provider-kit/src/drivers/pi/adapter/index");
+  const { createPiProvider } = await import("@chrona/provider-kit/drivers/pi/adapter/index");
   const app = createPiApplication({ data, options: { command, agentDir: profile, expectedVersion: "1.5.0", model: "fake/model", chronaExtension: extension, agentUrl: "http://127.0.0.1:3101/api/steward-agent" }, createProvider: createPiProvider, call: async () => ({}) });
   try {
     await app.activate();

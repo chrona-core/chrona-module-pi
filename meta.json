@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "title": "Pi",
+  "titleZh": "Pi",
+  "description": "通过本机 Pi 可执行文件运行对话和 Agent 任务。",
+  "descriptionEn": "Run conversations and agent work through a local Pi executable.",
+  "category": "Providers",
+  "categoryZh": "执行提供方",
+  "icon": "cpu"
+}

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join} from "node:path";
 import type { ModuleCall, ModuleEvent, ProviderTranscriptItem } from "@chrona/contracts/steward";
 import { moduleEventReplySchema } from "@chrona/contracts/steward";
-import { PI_TRANSCRIPT_MAX_BYTES, type PiTranscriptPage } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
+import { PI_TRANSCRIPT_MAX_BYTES, type PiTranscriptPage } from "@chrona/provider-kit/drivers/pi/adapter/index";
 import { createModuleChannel } from "../Chrona/packages/kernel/src/modules/module-channel";
 
 const now = "2026-11-11T00:00:00.000Z";
@@ -43,9 +43,10 @@ test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projectio
     });
     await writeFile(join(sessions, "fixture.jsonl"), records.join(""));
     await writeFile(join(data, "pi-host.json"), JSON.stringify({ agentDir: profile, chronaExtension: "/fixture/bridge", agentUrl: "http://fixture.invalid" }), { mode: 0o600 });
-    child = Bun.spawn([process.execPath, "--no-install", join(import.meta.dir, "transcript-sdk.fixture.ts")], {
+    const sdk = join(import.meta.dir, "../Chrona/packages/app-sdk");
+    child = Bun.spawn([process.execPath, "--no-install", "--preload", join(sdk, "chrona-sdk-loader.ts"), join(import.meta.dir, "transcript-sdk.fixture.ts")], {
       cwd: import.meta.dir, stdin: "ignore", stdout: "pipe", stderr: "pipe",
-      env: { ...process.env, CHRONA_IPC_ENDPOINT: channel.endpoint, CHRONA_IPC_TOKEN: channel.token, CHRONA_DATA: data,
+      env: { ...process.env, CHRONA_SDK: sdk, CHRONA_IPC_ENDPOINT: channel.endpoint, CHRONA_IPC_TOKEN: channel.token, CHRONA_DATA: data,
         CHRONA_MODULE_BINDINGS: JSON.stringify({ web: "web-fixture" }) },
     });
     const event = (id: string, args: Record<string, unknown>): ModuleEvent => ({ now, params: {}, bindings: { web: "web-fixture" }, trigger: { kind: "tool", id, firedAt: now, args, caller: { kind: "kernel" } } });

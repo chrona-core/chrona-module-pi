@@ -29,8 +29,8 @@ test("actual external Pi registration pins public run admission, replay, ownersh
   } finally { await f.close(); }
 }, 30000);
 
-test("public write/native/read/stop use the same SDK-owned fake Pi process and preserve native records", async () => {
-  const f = await registeredRunFixture();
+test("public write/native/read/stop use one SDK-owned fake Pi process and isolate streamed output from native records", async () => {
+  const f = await registeredRunFixture("Offline acceptance prompt stream-fixture");
   try {
     const { run, handle } = await f.launch();
     await eventually(() => f.ports.db.runEvent.findMany({ where: { runId: run.id, kind: "raw" } }), rows => rows.some(row => (row.payload as { value?: { type?: string } }).value?.type === "agent_start"));
@@ -42,9 +42,15 @@ test("public write/native/read/stop use the same SDK-owned fake Pi process and p
     const raw = await eventually(() => f.call<{ items: { kind: string; payload: { type: string; value: Record<string, unknown> } }[]; nextCursor: string }>("read", { runId: run.id, view: "native", limit: 100 }), page => page.items.some(item => item.payload.value.type === "future_notice"));
     expect(raw.items.every(item => item.kind === "raw")).toBe(true);
     expect(raw.items).toContainEqual(expect.objectContaining({ payload: expect.objectContaining({ type: "raw", value: expect.objectContaining({ type: "future_notice", nested: { extension: [1, { ok: true }] } }) }) }));
+    const events = await eventually(() => f.call<{ items: { kind: string; payload: unknown }[] }>("read", { runId: run.id, view: "events" }),
+      page => page.items.some(item => item.kind === "output"));
+    expect(events).not.toHaveProperty("transcript");
+    expect(events.items).toContainEqual(expect.objectContaining({ kind: "output", payload: expect.objectContaining({
+      value: { sequence: 1, from: 0, text: "Visible partial reply" },
+    }) }));
     const normalized = await f.call<{ items: { kind: string }[] }>("read", { runId: run.id });
     expect(normalized.items.some(item => item.kind === "progress")).toBe(true);
-    expect(normalized.items.every(item => item.kind !== "raw")).toBe(true);
+    expect(normalized.items.every(item => item.kind !== "raw" && item.kind !== "output")).toBe(true);
     await expect(f.call("read", { runId: run.id, cursor: raw.nextCursor, view: "normalized" })).rejects.toMatchObject({ code: "invalid" });
     const commands = (await readFile(join(run.cwd, "commands.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
     expect(commands.filter(command => command.type === "future_backend_feature")).toHaveLength(1);

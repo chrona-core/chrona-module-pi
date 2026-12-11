@@ -4,13 +4,18 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@chrona/contracts": "0.1.0",
+    "@chrona/provider-kit": "0.1.1"
   },
   "scripts": {
     "build": "bun run build.ts",
-    "test": "bun run build.ts && bun test . && bun run test.ts"
+    "test": "bun run build.ts && bun test . && bun run test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "fast-check": "3.23.2"
+    "fast-check": "3.23.2",
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
   }
 }

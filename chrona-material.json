@@ -1,60 +1,30 @@
 {
   "schema": 1,
   "source": [
-    "acceptance/steward-model.ts",
+    "LICENSE",
+    "README.md",
     "adapter/resources/browser-tools.ts",
-    "application.bun.test.ts",
     "application.ts",
-    "browser-tools.bun.test.ts",
     "browser.ts",
     "build.ts",
     "bun.lock",
-    "completions.bun.test.ts",
     "completions.ts",
-    "configuration.bun.test.ts",
     "configuration.ts",
-    "dependencies.ts",
-    "DEVELOPMENT.md",
     "docs/behavior-spec.md",
     "host-recovery.ts",
-    "host.bun.test.ts",
     "host.ts",
     "index.ts",
-    "integration/agent-application.bun.test.ts",
-    "integration/agent-application.fixtures.ts",
-    "integration/agent-build-contract.bun.test.ts",
-    "integration/agent-configure-boundary.bun.test.ts",
-    "integration/agent-injected.fixtures.ts",
-    "integration/agent-module-calls.bun.test.ts",
-    "integration/agent-respond-admission.bun.test.ts",
-    "integration/agent-tool-runtime.bun.test.ts",
-    "integration/execution-v2-tools.bun.test.ts",
-    "integration/host-recovery.bun.test.ts",
-    "integration/local-runtime-completion.bun.test.ts",
-    "integration/module-p0-contract.bun.test.ts",
-    "integration/native-hook.bun.test.ts",
-    "integration/pi-session-recovery.bun.test.ts",
-    "integration/provider-fence-recovery.bun.test.ts",
-    "integration/registered-run.fixtures.ts",
-    "journal.bun.test.ts",
     "journal.ts",
-    "LICENSE",
+    "meta.json",
     "module.json",
-    "operations.bun.test.ts",
     "operations.ts",
     "package.json",
-    "README.md",
-    "registration.bun.test.ts",
     "registration.ts",
-    "runtime.bun.test.ts",
-    "runtime.fixture.ts",
     "runtime.ts",
     "schema.ts",
-    "subagent-transcript.bun.test.ts",
     "test-entry.ts",
     "test.ts",
-    "transcript-sdk.bun.test.ts",
-    "transcript-sdk.fixture.ts"
+    "tsconfig.json"
   ],
   "artifacts": [
     {
@@ -63,23 +33,25 @@
     },
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "a62485218feb5167dd28d60ac3d5865783a9c3ed05f57b4b97eed069d042bba5"
+      "sha256": "04d9114c970b06738f942259a1e9dcfd66bf340973773cafe54174c7a1531a61"
     },
     {
       "path": "runtime.js",
-      "sha256": "1e68c7b44c06ab692abc98103c50ecfe30e65e4529f8a87b82dc5f11a60e20f3"
+      "sha256": "946c8b49ecfe47e358d3048190387eaadea6375a50885758847a77821cdcc44c"
     },
     {
       "path": "test.js",
-      "sha256": "c6ffdaced7fa66abbf7b205028ddc91858a7a37327a4a05bb4363f98103158ab"
+      "sha256": "3166ca183e046d0fc577942299c2115d51c1191fd0bfc5a11e31a52ad992b4aa"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",
-      "sha256": "ec698798d97e2fdf85077e23eca23ec4ab31f3c205d7d84ffb8b686a4b4069e7"
+      "sha256": "47232c1d90ae5e192320cc3ff7bd15769f19ea582bfbf0e900edc2ac66490b1c"
     }
   ],
   "build": {
-    "commands": [],
+    "commands": [
+      "bun build.ts"
+    ],
     "toolchain": "Bun 1.4.4",
     "target": "bun"
   }

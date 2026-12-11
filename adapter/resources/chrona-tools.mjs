@@ -1,7 +1,7 @@
-// ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
+// node_modules/@chrona/provider-kit/src/drivers/pi/resources/chrona-tools.ts
 import { randomUUID } from "node:crypto";
 
-// ../Chrona/packages/app-sdk/transport.ts
+// node_modules/@chrona-org/sdk/transport.ts
 import { createConnection, createServer } from "node:net";
 var MAX_FRAME_BYTES = 32 * 1024 * 1024;
 var MAX_AUTH_BYTES = 1024;
@@ -136,8 +136,9 @@ function connectLoopbackChannel({ endpoint, token, onMessage, onDisconnect }) {
     }
   };
 }
+var MAX_HTTP_TRANSFER_BYTES = 20 * 1024 * 1024;
 
-// ../chrona-provider-kit/src/shell/tool-namespace.ts
+// node_modules/@chrona/provider-kit/src/shell/tool-namespace.ts
 function namespaceAliases(namespaceName, toolName) {
   const group = namespaceName.replace(/^module_/, "");
   const aliases = [...new Set([group, group.replaceAll("_", "-")])].filter((alias) => alias !== namespaceName);
@@ -146,13 +147,19 @@ function namespaceAliases(namespaceName, toolName) {
   return { aliases, shortName };
 }
 
-// ../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts
+// node_modules/@chrona/provider-kit/src/drivers/pi/resources/chrona-tools.ts
 async function chrona_tools_default(pi) {
   const endpoint = process.env.CHRONA_TOOL_CHANNEL, token = process.env.CHRONA_TOOL_CHANNEL_TOKEN;
   if (!endpoint || !token)
     return;
+  const redactToken = (text) => text.replaceAll(token, "[redacted]");
   const definitions = Promise.withResolvers();
   let binding = null;
+  let resolved = false;
+  let live = false;
+  let sessionReady = false;
+  let systemPrompt = "";
+  let granted = new Map;
   let references = [];
   const pending = new Map;
   const connection = connectLoopbackChannel({
@@ -168,19 +175,29 @@ async function chrona_tools_default(pi) {
       if (message.binding !== undefined) {
         binding = message.binding;
         references = [];
-        connection.send({ bound: binding });
       }
       if (message.tools) {
         if (message.binding === undefined)
           binding = "legacy";
-        definitions.resolve({ tools: message.tools, deferred: message.deferred });
-        return;
+        const next = { ...message, tools: message.tools };
+        if (resolved)
+          install(next);
+        else {
+          definitions.resolve(next);
+          return;
+        }
+      } else if (live && binding === null) {
+        install({ live: true, deferred: true, tools: [] });
       }
+      if (message.binding !== undefined)
+        connection.send({ bound: binding });
+      if (message.tools)
+        return;
       const request = message.id && pending.get(message.id);
       if (!request)
         return;
       if (message.error)
-        request.reject(new Error(message.error.replaceAll(token, "[redacted]")));
+        request.reject(new Error(redactToken(message.error)));
       else
         request.resolve(message.output);
     }
@@ -190,7 +207,23 @@ async function chrona_tools_default(pi) {
   } catch (error) {
     definitions.reject(error);
   }
-  const { tools, deferred } = await definitions.promise;
+  const initial = await definitions.promise;
+  resolved = true;
+  if (initial.live) {
+    live = true;
+    for (const tool of initial.tools)
+      register(tool, true);
+    pi.on("session_start", () => {
+      sessionReady = true;
+      install(initial);
+      if (binding !== "legacy")
+        connection.send({ bound: binding });
+    });
+  } else {
+    install(initial);
+    if (binding !== "legacy")
+      connection.send({ bound: binding });
+  }
   pi.on("before_agent_start", async (event) => {
     const run = binding;
     if (!run)
@@ -204,14 +237,18 @@ async function chrona_tools_default(pi) {
       const output = await request.promise;
       if (binding !== run || !Array.isArray(output))
         return;
-      references = output.flatMap((value) => typeof value?.reference === "string" ? [value.reference.replaceAll(token, "[redacted]")] : []);
-      const system = output.flatMap((value) => typeof value?.system === "string" ? [value.system.replaceAll(token, "[redacted]")] : []);
-      if (system.length)
-        return { systemPrompt: [event.systemPrompt, ...system].join(`
+      references = output.flatMap((value) => typeof value?.reference === "string" ? [redactToken(value.reference)] : []);
+      const system = output.flatMap((value) => typeof value?.system === "string" ? [redactToken(value.system)] : []);
+      if (systemPrompt || system.length)
+        return { systemPrompt: [event.systemPrompt, systemPrompt, ...system].filter(Boolean).join(`
 
 `) };
     } catch (error) {
       console.error(JSON.stringify({ component: "chrona-tools", event: "before_agent_start_unavailable", type: error.name }));
+      if (binding === run && systemPrompt)
+        return { systemPrompt: [event.systemPrompt, systemPrompt].filter(Boolean).join(`
+
+`) };
     } finally {
       clearTimeout(timer);
       pending.delete(id);
@@ -229,24 +266,50 @@ ${JSON.stringify(references)}`,
       timestamp: Date.now()
     }] };
   });
-  const directNames = deferred ? tools.filter((tool) => tool.direct).map((tool) => tool.name) : [];
-  if (directNames.length)
-    pi.on("session_start", () => {
-      const active = new Set(pi.getActiveTools());
-      const missing = directNames.filter((name) => !active.has(name));
-      if (missing.length)
-        pi.setActiveTools([...active, ...missing]);
-    });
-  for (const { namespace, direct, minimumWaitSeconds, ...tool } of tools) {
+  function applyLiveTools(binding) {
+    const active = pi.getActiveTools().filter((name) => !granted.has(name) && name !== "tool_search" && name !== "codemode");
+    const next = new Map(binding.tools.map((tool) => [tool.name, tool]));
+    for (const [name, tool] of granted)
+      if (!next.has(name))
+        register(tool, true, true);
+    for (const tool of binding.tools)
+      register(tool, true);
+    if (binding.searchTools)
+      active.push("tool_search");
+    if (binding.discovery)
+      active.push("codemode");
+    active.push(...binding.tools.filter((tool) => tool.direct).map((tool) => tool.name));
+    granted = next;
+    pi.setActiveTools(active);
+  }
+  function install(next) {
+    live = next.live === true;
+    systemPrompt = next.systemPrompt ?? "";
+    if (live) {
+      if (sessionReady)
+        applyLiveTools(next);
+      return;
+    }
+    for (const tool of next.tools)
+      register(tool, next.deferred);
+    const directNames = next.deferred ? next.tools.filter((tool) => tool.direct).map((tool) => tool.name) : [];
+    if (directNames.length)
+      pi.on("session_start", () => {
+        pi.setActiveTools([...new Set([...pi.getActiveTools(), ...directNames])]);
+      });
+  }
+  function register(definition, deferred = false, hidden = false) {
+    const { namespace, direct, minimumWaitSeconds, ...tool } = definition;
     const properties = tool.parameters.properties;
     const addTimeout = tool.parameters.type === "object" && !tool.parameters.anyOf && !tool.parameters.oneOf && !tool.parameters.allOf && !Object.hasOwn(properties ?? {}, "timeoutSeconds");
     const promptSnippet = tool.description.trim().split(/\r?\n/)[0].slice(0, 160);
     pi.registerTool({
       ...tool,
       label: tool.name,
-      ...promptSnippet ? { promptSnippet } : {},
+      ...promptSnippet && !hidden ? { promptSnippet } : {},
+      ...live ? { defaultActive: false } : {},
       ...deferred ? {
-        exposure: direct ? "direct" : "deferred",
+        exposure: hidden ? "hidden" : direct ? "direct" : "deferred",
         outputSchema: {},
         namespace: namespace && { ...namespace, aliases: namespaceAliases(namespace.name).aliases }
       } : {},
@@ -256,8 +319,8 @@ ${JSON.stringify(references)}`,
       } } : tool.parameters,
       async execute(key, params, signal) {
         const run = binding;
-        if (run === null)
-          throw new Error("Chrona tools are available only during a Run");
+        if (run === null || live && granted.get(tool.name) !== definition)
+          throw new Error("Tool is outside the current Chrona Run binding");
         const args = { ...params ?? {} };
         const requested = args.timeoutSeconds;
         const requestedWait = addTimeout && typeof requested === "number" && Number.isInteger(requested) && requested > 0 ? Math.min(requested, 600) : undefined;
@@ -272,7 +335,7 @@ ${JSON.stringify(references)}`,
         pending.set(id, request);
         try {
           connection.send({ id, binding: run, request: { name: tool.name, args, key, ...requestedWait !== undefined ? { timeoutSeconds: requestedWait } : {} } });
-          const text = JSON.stringify(await request.promise ?? null).replaceAll(token, "[redacted]");
+          const text = redactToken(JSON.stringify(await request.promise ?? null));
           return {
             content: [{ type: "text", text: text.length > 30000 ? `${text.slice(0, 30000)}
 [Chrona tool result truncated from ${text.length} characters. Narrow the request or read the remaining content by reference.]` : text }],

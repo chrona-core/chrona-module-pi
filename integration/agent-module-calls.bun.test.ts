@@ -16,7 +16,8 @@ import { startLocalProvider } from "../../Chrona/packages/kernel/src/execution/l
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Read = { run: { runId: string; status: string; active: boolean }; items: { sequence: number; kind: string; payload: unknown }[]; nextCursor: string; ended: boolean; interactions: { id: string; status: string }[]; transcript: unknown[] };
 const owner = (f: Fixture) => ({ ...kernelOrigin(f.workspaceId), caller: { kind: "owner" as const, via: null } });
-async function install(f: Fixture, name: string, source: string, tools = ["relay"], uses = ["agent.run", "agent.inspect", "agent.read", "agent.write", "agent.stop", "agent.native"], readOnly = false) {
+const agentUses = ["agent.run", "agent.inspect", "agent.read", "agent.write", "agent.stop", "agent.native"];
+async function install(f: Fixture, name: string, source: string, tools = ["relay"], uses = agentUses, readOnly = false) {
   const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", effects: [], uses, model: { tier: "any", maxCalls: 1, maxOutputTokens: 100 }, tests: ["test.ts"],
     tools: tools.map(name => ({ name, ...(readOnly ? { readOnly: true } : {}), description: "Offline SDK fixture", visibility: ["owner"], parameters: { type: "object", properties: name === "relay" ? { tool: { type: "string" }, args: { type: "string" }, key: { type: "string" } } : {} }, output: {} })) });
   const module = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, status: "active" } });
@@ -31,7 +32,7 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
   try {
     await f.ports.db.run.update({ where: { id: f.input.runId }, data: { status: "cancelled", stopStatus: "confirmed" } });
     f.ports.onQueued = () => new Promise<void>(() => {});
-    const consumer = await install(f, "context-consumer", relaySource);
+    const consumer = await install(f, "context-consumer", relaySource, undefined, [...agentUses, "context-sink.observe"]);
     const relay = async (tool: string, args: unknown, key = tool): Promise<unknown> => (await callSync(f.ports, owner(f), "context-consumer.relay", { tool, args: JSON.stringify(args), key })).output;
     expect(await relay("inspect", { providerId: "pi", query: "models", version: 1 })).toMatchObject({ query: "models", version: 1,
       data: { nextCursor: null, models: [{ id: "fixture/reasoning", effort: { options: ["low", "high"], default: "low" } }] },
@@ -66,6 +67,8 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
     const buildRequest = { name: "context-built", goal: "Verify original context admission", examples: [], intent: { changes: ["Add a deterministic fixture"], preserves: [] } };
     await expect(callSync(f.ports, consumer.origin, "modules.build", buildRequest)).rejects.toMatchObject({ code: "not_found" });
     const running = (await relay("run", { ...input, tools: [{ moduleId: sink.id, tool: "observe" }] }, "running")) as { runId: string };
+    expect(running.runId).toBeString();
+    expect(running).toMatchObject({ status: "queued" });
     const runs = createRuns(f.ports, f.workspaceId), claimed = (await runs.claimNext("background"))!;
     expect(claimed.id).toBe(running.runId);
     const logDir = join(claimed.cwd, ".chrona", "sessions");
@@ -100,12 +103,13 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
     });
     expect(textPage.ended).toBe(false);
     expect(textPage.transcript).toEqual([
+      { id: "fixture.jsonl:0:user", at: userRecord.timestamp, kind: "user", inputDigest: new Bun.CryptoHasher("sha256").update(userRecord.message.content).digest("hex") },
       { id: `${messageId}:0`, messageId, at, kind: "text", text: "Visible model reply" },
       { id: `${messageId}:1`, messageId, at, kind: "tool", tool: "tool_batch", callId, args: "{}" },
       expect.objectContaining({ kind: "result", tool: "tool_batch", text: "batch output", callId, batchDetails: details }),
       expect.objectContaining({ id: running.runId, kind: "text", partial: true, text: "Visible partial reply" }),
     ]);
-    expect(textPage.transcript[3]).not.toHaveProperty("messageId");
+    expect(textPage.transcript.at(-1)).not.toHaveProperty("messageId");
     for (const privateText of [f.ports.dataDir, "private reasoning", "private user prompt"]) expect(JSON.stringify(textPage)).not.toContain(privateText);
     const write = { ...activeTarget, input: { kind: "message", text: "continue the explicit prompt" } };
     expect(await relay("write", write, "live-write")).toEqual({ accepted: true });
