@@ -6,15 +6,17 @@ The app owns `createPiProvider`, process operation receipts, stop coordination, 
 
 ## Build and verification
 
-Run from the repository root.
+Run from the repository root with an npm-compatible registry serving the locked `@chrona` and `@chrona-org` packages. Supply the installed Chrona SDK declarations under `.chrona/chrona/` for type checking. Author supplies these declarations in an exported workspace.
 
 ```sh
+bun install --frozen-lockfile
+bun run typecheck
 bun build.ts
 bun test .
 bun test.ts
 ```
 
-The app directory also supports `bun run build` and `bun run test`. The test script builds first, then runs the full fake-Provider suite and the author checks shipped with the release. The build produces `module.json`, `runtime.js`, `test.js`, and the import entry point. The only npm dependency in the release is pinned Zod, which Chrona resolves at install time. Tests use fake adapters and temporary directories. Runtime checks exercise source and release artifacts in Bun subprocesses without launching a real Pi session or contacting models or accounts.
+The app directory also supports `bun run build` and `bun run test`. The test script builds first, then runs the full fake-Provider suite and the author checks shipped with the release. The build produces `module.json`, `runtime.js`, `test.js`, and the import entry point. The release includes the editable TypeScript, build recipe and lockfile. Chrona installs the locked packages before rebuilding the runtime and extension bundles. Tests use fake adapters and temporary directories. Runtime checks exercise source and release artifacts in Bun subprocesses without launching a real Pi session or contacting models or accounts.
 
 ## Runtime contract
 

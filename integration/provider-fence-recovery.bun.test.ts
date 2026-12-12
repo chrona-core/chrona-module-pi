@@ -51,7 +51,7 @@ async function fixture({ activated = false, stage = "unknown", fenceApplication 
   const backend = await db.module.create({ data: { workspaceId, name: "fenced-backend", status: "active", activeHash: "backend-v1", activationId: "original-activation" } });
   const string = { type: "string" }, object = { type: "object", properties: {} };
   const startProperties = Object.fromEntries(["operationId", "runId", "token", "lane", "cwd", "sessionDir", "prompt", "systemPrompt", "resources", "callbacks", "model", "configurationRevision"].map(key => [key, string]));
-  Object.assign(startProperties, { sessionId: { type: ["string", "null"] }, deadline: { type: ["string", "null"] }, providerOptions: object, searchTools: { type: "boolean" }, images: { type: "array", items: object }, tools: { type: "array", items: object }, hostPaths: { type: "array", items: string }, content: { type: "array", items: object } });
+  Object.assign(startProperties, { sessionId: { type: ["string", "null"] }, deadline: { type: ["string", "null"] }, providerOptions: object, searchTools: { type: "boolean" }, images: { type: "array", items: object }, tools: { type: "array", items: object }, hostPaths: { type: "array", items: string } });
   const manifest = moduleManifestSchema.parse({ name: backend.name, entry: "index.ts", tests: ["test.ts"], activated, uses: ["agent.register"], effects: [], tools: Object.values(declaration.endpoints).map(name => ({ name, description: name, visibility: ["kernel"], parameters: { type: "object", properties: name === "health" ? {} : name === "start" ? startProperties : { operationId: string } }, output: {} })) });
   backend.activeHash = await installTestModuleVersion(ports, backend, manifest);
   const backendCaller = { kind: "module" as const, module: backend.name, moduleId: backend.id, hash: backend.activeHash! };
@@ -88,11 +88,12 @@ test.skipIf(process.platform !== "linux")("cold actual Pi SDK rejects fenced act
   const receipt = (treeClean: boolean) => JSON.stringify({ version: 1, generation, state: "stopped", scope: "descendants", treeClean });
   await writeFile(stopReceipt, receipt(false), { mode: 0o600 });
   const children: ReturnType<typeof Bun.spawn>[] = [];
+  const sdk = join(import.meta.dir, "../../Chrona/packages/app-sdk");
   await moduleSupervisor(f.ports).settleModule(f.backend.id);
   f.ports.sandbox!.startModule = input => {
-    const child = Bun.spawn([process.execPath, "--no-install", join(import.meta.dir, "../runtime.ts")], {
+    const child = Bun.spawn([process.execPath, "--no-install", "--preload", join(sdk, "chrona-sdk-loader.ts"), join(import.meta.dir, "../runtime.ts")], {
       cwd: join(import.meta.dir, "../../Chrona"), stdin: "ignore", stdout: "ignore", stderr: "pipe",
-      env: { ...process.env, CHRONA_IPC_ENDPOINT: input.ipcEndpoint, CHRONA_IPC_TOKEN: input.ipcToken, CHRONA_DATA: input.dataDir,
+      env: { ...process.env, CHRONA_SDK: sdk, CHRONA_IPC_ENDPOINT: input.ipcEndpoint, CHRONA_IPC_TOKEN: input.ipcToken, CHRONA_DATA: input.dataDir,
         CHRONA_MODULE_BINDINGS: "{}", CHRONA_HOST_GENERATION: "b".repeat(64), CHRONA_HOST_STOP_RECEIPT: join(f.ports.dataDir, "platform", "host-stops", "b".repeat(64) + ".json") },
     });
     children.push(child);

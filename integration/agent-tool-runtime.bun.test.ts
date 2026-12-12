@@ -12,7 +12,7 @@ import { createStewardRuntime } from "../../Chrona/apps/server/src/steward-runti
 async function fixture() {
   const f = await agentFixture();
   // Reuse only the Pi provider host; discard the engine fixture's unrelated placeholder rows.
-  await f.ports.db.module.deleteMany({ where: { name: { in: ["web", "mcp", "files", "notify", "events"] } } });
+  await f.ports.db.module.deleteMany({ where: { name: { in: ["web", "mcp", "files", "notify"] } } });
   const runtime = createStewardRuntime(f.ports.db, { dataDir: f.ports.dataDir, sandbox: f.ports.sandbox });
   runtime.ports.moduleExternalResources = f.ports.moduleExternalResources;
   runtime.ports.moduleSdk = f.ports.moduleSdk;
@@ -23,7 +23,7 @@ async function fixture() {
   const context = await db.agentContext.create({ data: { workspaceId: f.workspaceId, ownerId: "owner", moduleId: entry.id, hash: "v1" } });
   await db.run.update({ where: { id: f.input.runId }, data: { sessionId: context.id } });
   const selected = await selectContextTools(runtime.ports, { workspaceId: f.workspaceId, ownerId: "owner", caller: { kind: "module", moduleId: entry.id, hash: "v1" } }, ["modules.list"]);
-  await db.agentRunAdmission.create({ data: { runId: f.input.runId, moduleId: entry.id, hash: context.hash, targets: selected.entries.map(entry => ({ target: `${entry.module.name}.${entry.tool.name}`, moduleId: entry.module.id, contractHash: moduleCallbackContractHash(entry.tool) })), content: [] } });
+  await db.agentRunAdmission.create({ data: { runId: f.input.runId, moduleId: entry.id, hash: context.hash, targets: selected.entries.map(entry => ({ target: `${entry.module.name}.${entry.tool.name}`, moduleId: entry.module.id, contractHash: moduleCallbackContractHash(entry.tool) })), attachments: [] } });
   return { ...f, runtime, db, entry, async close() { await runtime.stop(); await f.close(); } };
 }
 async function waitForPid(cwd: string) {

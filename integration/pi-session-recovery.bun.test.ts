@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPiProvider, launchPiProcess } from "../../chrona-provider-kit/src/drivers/pi/adapter/index";
+import { createPiProvider, launchPiProcess } from "@chrona/provider-kit/drivers/pi/adapter/index";
 import { createPiApplication } from "../application";
 import { toolSchemas } from "../schema";
 
@@ -10,6 +10,8 @@ const kernel = { kind: "kernel" };
 const at = "2026-11-11T00:00:00.000Z";
 const token = "synthetic-session-run-token";
 const sessionId = "fixture-session";
+const previousPrompt = "Synthetic private prompt";
+const previousInput = { kind: "user", at, inputDigest: new Bun.CryptoHasher("sha256").update(previousPrompt).digest("hex") };
 const exitModes = [
   { prompt: "exit-zero", disposition: { code: 0, signal: null } },
   { prompt: "exit-nonzero", disposition: { code: 7, signal: null } },
@@ -47,7 +49,7 @@ async function fixture() {
     await writeFile(history, [
       { type: "session", version: 3, id: sessionId, cwd },
       message("assistant", "Previous answer"),
-      message("user", "Synthetic private prompt"),
+      message("user", previousPrompt),
       message("assistant", "Earlier tool summary"),
     ].map(record => JSON.stringify(record) + "\n").join(""));
     await writeFile(command, `#!${process.execPath}
@@ -134,9 +136,10 @@ test.skipIf(process.platform === "win32")("a restarted Pi application resumes th
     expect(f.exits).toHaveLength(1);
     expect(await f.exits[0]).toEqual({ code: 0, signal: null });
     const continuation = await transcript(restarted, sessionDir, 20, first.nextCursor!);
-    expect(continuation).toMatchObject({ items: [{ kind: "text", text: "Earlier tool summary" }, { kind: "text", text: "Resumed answer 检查🙂" }], nextCursor: null, gaps: [] });
+    expect(continuation).toMatchObject({ items: [previousInput, { kind: "text", text: "Earlier tool summary" }, { kind: "text", text: "Resumed answer 检查🙂" }], nextCursor: null, gaps: [] });
+    expect(JSON.stringify(continuation)).not.toContain(previousPrompt);
     expect(await transcript(restarted, sessionDir, 20)).toEqual({ items: [...first.items, ...continuation.items], nextCursor: null, gaps: [] });
-    expect(new Set([...first.items, ...continuation.items].map(item => item.id)).size).toBe(3);
+    expect(new Set([...first.items, ...continuation.items].map(item => item.id)).size).toBe(4);
     expect(await f.create().handle("status", { operationId: f.request.operationId }, kernel)).toEqual(resumed);
   } finally { await f.close(); }
 }, 15000);
@@ -159,7 +162,7 @@ test.skipIf(process.platform === "win32")("Pi attributes early zero, nonzero and
     }
     expect(f.exits).toHaveLength(exitModes.length);
     expect((await transcript(f.application, f.request.sessionDir, 20)).items).toMatchObject([
-      { kind: "text", text: "Previous answer" }, { kind: "text", text: "Earlier tool summary" },
+      { kind: "text", text: "Previous answer" }, previousInput, { kind: "text", text: "Earlier tool summary" },
     ]);
   } finally { await f.close(); }
 }, 15000);

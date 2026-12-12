@@ -1,4 +1,4 @@
-import { completionInput } from "../chrona-provider-kit/src/drivers/pi/configuration-schema";
+import { completionInput } from "@chrona/provider-kit/drivers/pi/configuration-schema";
 export { completionInput };
 import { z } from "zod";
 import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona/contracts/steward";

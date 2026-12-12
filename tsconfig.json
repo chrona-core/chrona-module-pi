@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "bun"
+    ],
+    "paths": {
+      "chrona": [
+        "./.chrona/chrona/sdk.d.ts"
+      ],
+      "chrona/*": [
+        "./.chrona/chrona/*.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "*.ts",
+    "adapter/resources/*.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.fixture.ts",
+    "playwright.config.ts"
+  ]
+}

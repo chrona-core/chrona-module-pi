@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { hostname, homedir, platform } from "node:os";
-import { createDirectoryBrowser } from "../chrona-provider-kit/src/transport/directories";
-import { describePreviewPath, fileReadArgs, readBoundedFile, streamPreviewFile } from "../chrona-provider-kit/src/transport/files";
-import { createPreviewBridge, previewRequest } from "../chrona-provider-kit/src/transport/preview-bridge";
-import { directoryArgs } from "../chrona-provider-kit/src/transport/remote-protocol";
-import { ProviderError } from "../chrona-provider-kit/src/shell/operations";
+import { createDirectoryBrowser } from "@chrona/provider-kit/transport/directories";
+import { fileReadArgs, readBoundedFile } from "@chrona/provider-kit/transport/files";
+import { createPreviewBridge, readPreview } from "@chrona/provider-kit/transport/preview-bridge";
+import { directoryArgs } from "@chrona/provider-kit/transport/remote-protocol";
+import { ProviderError } from "@chrona/provider-kit/shell/operations";
 import { z } from "zod";
 import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
-import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionUnavailable, piLaunchConfig, type PiProviderOptions } from "../chrona-provider-kit/src/drivers/pi/adapter/index";
+import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionUnavailable, piLaunchConfig, type PiProviderOptions } from "@chrona/provider-kit/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
 import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
-import { createPiToolProgress, projectPiSubagents } from "../chrona-provider-kit/src/drivers/pi/adapter/subagent-transcript";
+import { createPiToolProgress, projectPiSubagents } from "@chrona/provider-kit/drivers/pi/adapter/subagent-transcript";
 
 import { createRegistration } from "./registration";
 export { REGISTRATION } from "./registration";
@@ -61,6 +61,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
         return call("tool-delegation.invoke", { reference: tool.reference, ...args });
       },
       events: {
+        async output(value) { await event(callbacks, { kind: "output", value }); },
         async raw(value) {
           tools.receive(value);
           await event(callbacks, { kind: "raw", value: value as Extract<RuntimeEvent, { kind: "raw" }>["value"] });
@@ -154,21 +155,16 @@ export function createPiApplication({ data, options, createProvider, call }: App
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
     }
-    if (query === "preview" && version === 1 && !operationId) {
-      const input = previewRequest.parse(args);
-      return { query, version, data: previews.offer(async signal => {
+    if (query === "preview" && (version === 1 || version === 2) && !operationId) {
+      const data = await previews.inspect(version, args, async (input, signal) => {
         const snapshot = await configuration.snapshot(configurationRevision);
         const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
           if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
           throw error;
         });
-        if (input.action === "content") {
-          if (!input.revision) throw new ProviderError("invalid", "File revision is required");
-          return streamPreviewFile(browser, input, input.revision, signal, input.range);
-        }
-        const entry = await describePreviewPath(browser, input);
-        return Response.json(input.action === "list" && entry.kind === "directory" ? await browser.list(entry.path, false, true) : entry);
-      }) };
+        return readPreview(browser, input, signal);
+      });
+      return { query, version, data };
     }
     if (query === "file" && version === 1 && !operationId) {
       const snapshot = await configuration.snapshot(configurationRevision);

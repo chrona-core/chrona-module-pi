@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { ProviderRunInput } from "@chrona/contracts/steward";
-import { createPiSessions } from "../../chrona-provider-kit/src/drivers/pi/adapter/pi-provider";
+import { createPiSessions } from "@chrona/provider-kit/drivers/pi/adapter/pi-provider";
 
 const pi = process.env.CHRONA_TEST_NATIVE_PI;
 

@@ -38,9 +38,16 @@ export async function agentFixture() {
   let cleanup = () => rm(root, { recursive: true, force: true });
   try {
   await mkdir(dataDir); await mkdir(resources);
-  await cp(resolve(import.meta.dir, ".."), join(resources, "pi"), { recursive: true, filter: path => ![".git", ".serena", "node_modules"].includes(path.split("/").at(-1)!) });
+  const source = resolve(import.meta.dir, "..");
+  const { source: files } = await Bun.file(join(source, "chrona-material.json")).json() as { source: string[] };
+  const material = join(resources, "pi");
+  for (const path of files) {
+    const target = join(material, path);
+    await mkdir(dirname(target), { recursive: true });
+    await cp(join(source, path), target);
+  }
   // Build only the temporary release so the fake and gateway exercise the same current contract.
-  await packagePiApplication(join(resources, "pi"));
+  await packagePiApplication(material);
   await seedTestModuleRelease(resources, "pi");
   await storeVersionMaterial(join(dataDir, "platform"), await snapshotModuleMaterial(resources, "pi", { verifyTree: true }));
   const cwd = join(root, "work"), profile = join(root, "profile"); await mkdir(cwd); await mkdir(profile, { mode: 0o700 });
@@ -88,8 +95,9 @@ process.stdin.on('end',()=>process.exit(0));}
   const database = databases.find(item => item.name === "main")!.file;
   const sdk = resolve(import.meta.dir, "../../Chrona/packages/app-sdk");
   const sandbox = createScriptSandbox({ executionMode: "trusted-local", dataDir, moduleSdk: sdk });
+  const packages = createModulePackages({ dataDir });
   const ports: StewardPorts = { db, dataDir, publicUrl: null, now: () => new Date(), moduleExternalResources: resources, moduleSdk: sdk,
-    sandbox: { ...sandbox.health, ...sandbox } };
+    packages, sandbox: { ...sandbox.health, ...sandbox } };
   cleanup = async () => {
     try { await moduleSupervisor(ports).stop(); }
     finally { await db.$disconnect(); await rm(root, { recursive: true, force: true }); await rm(dirname(database), { recursive: true, force: true }); }
@@ -99,7 +107,8 @@ process.stdin.on('end',()=>process.exit(0));}
   await mkdir(join(dataDir, "platform/store"), { recursive: true });
   const checkout = join(dataDir, "platform/store", release.hash);
   await cp(join(resources, "pi"), checkout, { recursive: true });
-  await createModulePackages({ dataDir }).install({ dir: checkout, packages: [], only: "npm" });
+  const dependencies = await packages.install({ dir: checkout, packages: [], only: "npm" });
+  if (dependencies.errors.length) throw new Error(dependencies.errors.join("\n"));
   const module = await db.module.create({ data: { workspaceId: workspace.id, name: "pi", status: "active", activeHash: release.hash } });
   await db.moduleVersion.create({ data: { moduleId: module.id, hash: release.hash, source: "external", manifest: release.manifest, status: "approved", intent: {}, report: {} } });
   const applicationData = join(dataDir, "platform/data", module.id);
@@ -109,7 +118,7 @@ process.stdin.on('end',()=>process.exit(0));}
   // Registration is delivered by the application's real activated handler, never seeded here.
   const registration = await activatedPiRegistration(ports, workspace.id, module.id, release.hash);
   // The other release modules are outside this focused fixture.
-  for (const name of ["web", "mcp", "files", "notify", "events"]) await db.module.create({ data: { workspaceId: workspace.id, name, status: "active", activeHash: "fixture" } });
+  for (const name of ["web", "mcp", "files", "notify"]) await db.module.create({ data: { workspaceId: workspace.id, name, status: "active", activeHash: "fixture" } });
   const until = new Date(Date.now() + 60000), token = "private-agent-run-token";
   await db.run.create({ data: { id: "agent-run", workspaceId: workspace.id, lane: "foreground", trigger: "message", status: "running", provider: "pi", tokenHash: createHash("sha256").update(token).digest("hex"), cwd, prompt: "", deadlineAt: until, leaseUntil: until } });
   const { id: providerId, moduleId, hash, revision, declaration } = registration;

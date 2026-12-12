@@ -1,11 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stageModuleMaterial } from "@chrona/provider-kit/shell/module-material";
 import { z } from "zod";
 import { runtimeTranscriptManifestSchema } from "@chrona/contracts/steward";
 import { toolSchemas, transcriptPageSchema } from "./schema";
 
-export { parameter as parameters } from "../chrona-provider-kit/src/shell/manifest";
-import { providerManifest, type ProviderTool } from "../chrona-provider-kit/src/shell/manifest";
+export { parameter as parameters } from "@chrona/provider-kit/shell/manifest";
+import { providerManifest, type ProviderTool } from "@chrona/provider-kit/shell/manifest";
 
 const transcriptManifestReply = z.union([
   runtimeTranscriptManifestSchema,
@@ -30,33 +32,41 @@ export function manifest() {
 }
 export async function buildPiApplication(outputDir = import.meta.dir, sourceDir = outputDir) {
   await mkdir(outputDir, { recursive: true });
-  await writeFile(join(outputDir, "module.json"), JSON.stringify(manifest(), null, 2) + "\n");
+  if (!process.env.CHRONA_BUILD_SOURCE_COMMIT) {
+    await writeFile(join(outputDir, "module.json"), JSON.stringify(manifest(), null, 2) + "\n");
+  }
   const result = await Bun.build({ entrypoints: [join(sourceDir, "runtime.ts"), join(sourceDir, "test.ts")], target: "bun", minify: true,
     external: ["chrona", "zod"], outdir: outputDir, naming: "[name].js",
     plugins: [{ name: "chrona-build-inputs", setup(builder) {
-      builder.onResolve({ filter: /^(?:\.\.\/)+chrona-provider-kit\/src\// }, args => ({ path: Bun.resolveSync(args.path.slice(args.path.indexOf("chrona-provider-kit") - 3), import.meta.dir) }));
-      builder.onResolve({ filter: /^(@chrona\/(contracts|domain|logging|process)(\/|$)|chrona\/transport$)/ }, args => ({
+      builder.onResolve({ filter: /^(@chrona\/|@chrona-org\/)/ }, args => ({
         path: Bun.resolveSync(args.path, import.meta.dir),
       }));
     } }] });
   if (!result.success) throw new AggregateError(result.logs, "Pi module build failed");
-  const extensions = await Bun.build({ entrypoints: [join(import.meta.dir, "../chrona-provider-kit/src/drivers/pi/resources/chrona-tools.ts"),
-    join(sourceDir, "adapter/resources/browser-tools.ts")],
-    target: "node", outdir: join(outputDir, "adapter/resources"), naming: "[name].mjs", plugins: [{ name: "chrona-sdk-transport", setup(builder) {
-      builder.onResolve({ filter: /^chrona\/transport$/ }, args => ({ path: Bun.resolveSync(args.path, import.meta.dir) }));
-    } }] });
+  const tools = fileURLToPath(import.meta.resolve("@chrona/provider-kit/drivers/pi/resources/chrona-tools"));
+  const extensions = await Bun.build({ entrypoints: [tools, join(sourceDir, "adapter/resources/browser-tools.ts")],
+    target: "node", outdir: join(outputDir, "adapter/resources"), naming: "[name].mjs" });
   if (!extensions.success) throw new AggregateError(extensions.logs, "Pi tool extension build failed");
   for (const name of ["runtime.js", "test.js"]) {
     const path = join(outputDir, name); await writeFile(path, (await readFile(path, "utf8")).replace(/[\t ]+$/gm, ""));
   }
-  await writeFile(join(outputDir, "index.ts"), 'import "./runtime.js";\n');
-  await writeFile(join(outputDir, "test-entry.ts"), 'import "./test.js";\n');
+  if (!process.env.CHRONA_BUILD_SOURCE_COMMIT) {
+    await writeFile(join(outputDir, "index.ts"), 'import "./runtime.js";\n');
+    await writeFile(join(outputDir, "test-entry.ts"), 'import "./test.js";\n');
+  }
 }
-export async function packagePiApplication(directory = import.meta.dir) {
-  const { stageModuleMaterial } = await import("./dependencies");
+export async function packagePiApplication(output = import.meta.dir) {
+  const directory = resolve(output);
   await buildPiApplication(directory);
-  await writeFile(join(directory, "THIRD-PARTY-NOTICES.txt"),
-    await readFile(join(import.meta.dir, "../Chrona/LICENSE"), "utf8"));
-  return stageModuleMaterial(directory, { artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "adapter/resources/browser-tools.mjs", "THIRD-PARTY-NOTICES.txt"], build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
+  const licenses = await Promise.all(["@chrona/contracts/LICENSE", "@chrona/provider-kit/LICENSE"].map(path =>
+    readFile(fileURLToPath(import.meta.resolve(path)), "utf8")));
+  await writeFile(join(directory, "THIRD-PARTY-NOTICES.txt"), licenses.join("\n"));
+  return stageModuleMaterial(directory, { sourceDirectory: directory,
+    source: ["LICENSE", "README.md", "adapter/resources/browser-tools.ts", "application.ts", "browser.ts", "build.ts",
+      "bun.lock", "completions.ts", "configuration.ts", "docs/behavior-spec.md", "host-recovery.ts", "host.ts", "index.ts",
+      "journal.ts", "meta.json", "module.json", "operations.ts", "package.json", "registration.ts", "runtime.ts",
+      "schema.ts", "test-entry.ts", "test.ts", "tsconfig.json"],
+    artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "adapter/resources/browser-tools.mjs", "THIRD-PARTY-NOTICES.txt"],
+    build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });
 }
 if (import.meta.main) await packagePiApplication(process.argv[2] ?? import.meta.dir);
