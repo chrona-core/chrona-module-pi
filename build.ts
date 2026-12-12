@@ -38,7 +38,8 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
   const result = await Bun.build({ entrypoints: [join(sourceDir, "runtime.ts"), join(sourceDir, "test.ts")], target: "bun", minify: true,
     external: ["chrona", "zod"], outdir: outputDir, naming: "[name].js",
     plugins: [{ name: "chrona-build-inputs", setup(builder) {
-      builder.onResolve({ filter: /^(@chrona\/|@chrona-org\/)/ }, args => ({
+      // Only redirect the application's direct imports. Bun resolves SDK imports from inside the kit.
+      builder.onResolve({ filter: /^@chrona-org\/provider-kit(?:\/|$)/ }, args => ({
         path: Bun.resolveSync(args.path, import.meta.dir),
       }));
     } }] });
