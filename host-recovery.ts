@@ -1,1 +1,1 @@
-export * from "@chrona/provider-kit/drivers/pi/host-recovery";
+export * from "@chrona-org/provider-kit/drivers/pi/host-recovery";

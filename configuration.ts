@@ -1,13 +1,13 @@
-import { effectiveSchema, modelSchema, profileSourceSchema, safeId, type LaunchConfiguration } from "@chrona/provider-kit/drivers/pi/configuration-schema";
-import { inspectPiLaunch, listPiModels, piLaunchConfig } from "@chrona/provider-kit/drivers/pi/adapter/index";
+import { effectiveSchema, modelSchema, profileSourceSchema, safeId, type LaunchConfiguration } from "@chrona-org/provider-kit/drivers/pi/configuration-schema";
+import { inspectPiLaunch, listPiModels, piLaunchConfig } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 import { z } from "zod";
-import { THINKING_LEVELS } from "@chrona/contracts/steward";
-import type { PiProviderOptions } from "@chrona/provider-kit/drivers/pi/adapter/index";
+import { THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
+import type { PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { writeJournal } from "./journal";
 
 export { modelSchema, THINKING_LEVELS };

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createPiOperations } from "./operations";
 import { REGISTRATION } from "./application";
-import type { ProviderRunInput } from "@chrona/contracts/steward";
+import type { ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 
 // Shipped author test: fake providers only, no account, network or model required.
 const data = await mkdtemp(join(process.env.CHRONA_DATA ?? "/tmp", "pi-module-test-"));

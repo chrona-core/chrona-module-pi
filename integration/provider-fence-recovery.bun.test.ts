@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { moduleManifestSchema, type AgentProviderRegistration, type ProviderRunInput } from "@chrona/contracts/steward";
+import { moduleManifestSchema, type AgentProviderRegistration, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { assertProviderBinding, callProviderEndpoint, registerAgentProvider, runProviderBinding, selectAgentProvider } from "../../Chrona/packages/kernel/src/agent/agent-provider";
 import { reconcileAgentStops } from "../../Chrona/packages/kernel/src/agent/agent-recovery";
 import { admitContextPrimitive } from "../../Chrona/packages/kernel/src/agent/agent-context";

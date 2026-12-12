@@ -1,8 +1,8 @@
-import { agentProviderRegisterInput } from "@chrona/contracts/steward";
+import { agentProviderRegisterInput } from "@chrona-org/provider-kit/contracts";
 import { configureInput, type createConfiguration } from "./configuration";
 import { PiError } from "./operations";
-import { createRegistrationManager } from "@chrona/provider-kit/shell/registration";
-import { modernPi } from "@chrona/provider-kit/drivers/pi/adapter/pi-resources";
+import { createRegistrationManager } from "@chrona-org/provider-kit/shell/registration";
+import { modernPi } from "@chrona-org/provider-kit/drivers/pi/adapter/pi-resources";
 
 export const REGISTRATION = agentProviderRegisterInput.parse({
   id: "pi", name: "Pi", protocolVersion: 1,

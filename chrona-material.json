@@ -33,7 +33,7 @@
     },
     {
       "path": "adapter/resources/chrona-tools.mjs",
-      "sha256": "04d9114c970b06738f942259a1e9dcfd66bf340973773cafe54174c7a1531a61"
+      "sha256": "5e370965b9c79ea5bb6ddf5417fa637e839294c4e0107ddbc069e09c12142da4"
     },
     {
       "path": "runtime.js",

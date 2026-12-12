@@ -1,7 +1,7 @@
-import { completionInput } from "@chrona/provider-kit/drivers/pi/configuration-schema";
+import { completionInput } from "@chrona-org/provider-kit/drivers/pi/configuration-schema";
 export { completionInput };
 import { z } from "zod";
-import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona/contracts/steward";
+import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
 import { configureInput, configureOutput, modelsInput, modelsOutput, modelSchema } from "./configuration";
 export const runOptionsSchema = z.object({ model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(), chronaRestrictedDelegation: z.literal(true).optional() }).strict();
 export const transcriptPageSchema = z.object({

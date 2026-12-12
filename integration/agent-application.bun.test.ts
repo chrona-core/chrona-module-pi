@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { callSync, kernelOrigin, enqueueCall } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { registerLocalRuntime, runtimeCall, startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { createPiOperations } from "../operations";
-import { moduleManifestSchema, type ProviderRunInput } from "@chrona/contracts/steward";
+import { moduleManifestSchema, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { retainProviderCallbacks } from "../../Chrona/packages/kernel/src/agent/local-provider";
 import { moduleSupervisor } from "../../Chrona/packages/kernel/src/modules/module-supervisor";
 import { callProviderEndpoint } from "../../Chrona/packages/kernel/src/agent/agent-provider";

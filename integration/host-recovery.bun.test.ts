@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { spawnSupervised } from "@chrona/process";
+import { spawnSupervised } from "@chrona-org/provider-kit/process";
 import { createPiOperations } from "../operations";
 
 test.skipIf(process.platform !== "linux")("original host proof recovers uncertain operation without another launch", async () => {

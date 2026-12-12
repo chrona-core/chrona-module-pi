@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runtimeStartSchema, type ProviderAdapter, type ProviderRunInput } from "@chrona/contracts/steward";
+import { runtimeStartSchema, type ProviderAdapter, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { createPiOperations } from "./operations";
 import { completionInput } from "./schema";
 

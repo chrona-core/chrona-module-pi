@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PI_MODEL_ENVIRONMENT_KEYS, type PiProviderOptions } from "@chrona/provider-kit/drivers/pi/adapter/index";
-import { THINKING_LEVELS } from "@chrona/contracts/steward";
+import { PI_MODEL_ENVIRONMENT_KEYS, type PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
+import { THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
 import { z } from "zod";
 
 const hostConfigurationSchema = z.object({

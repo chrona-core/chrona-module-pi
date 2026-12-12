@@ -1,4 +1,4 @@
-// node_modules/@chrona/provider-kit/src/drivers/pi/resources/chrona-tools.ts
+// node_modules/@chrona-org/provider-kit/src/drivers/pi/resources/chrona-tools.ts
 import { randomUUID } from "node:crypto";
 
 // node_modules/@chrona-org/sdk/transport.ts
@@ -138,7 +138,7 @@ function connectLoopbackChannel({ endpoint, token, onMessage, onDisconnect }) {
 }
 var MAX_HTTP_TRANSFER_BYTES = 20 * 1024 * 1024;
 
-// node_modules/@chrona/provider-kit/src/shell/tool-namespace.ts
+// node_modules/@chrona-org/provider-kit/src/shell/tool-namespace.ts
 function namespaceAliases(namespaceName, toolName) {
   const group = namespaceName.replace(/^module_/, "");
   const aliases = [...new Set([group, group.replaceAll("_", "-")])].filter((alias) => alias !== namespaceName);
@@ -147,7 +147,7 @@ function namespaceAliases(namespaceName, toolName) {
   return { aliases, shortName };
 }
 
-// node_modules/@chrona/provider-kit/src/drivers/pi/resources/chrona-tools.ts
+// node_modules/@chrona-org/provider-kit/src/drivers/pi/resources/chrona-tools.ts
 async function chrona_tools_default(pi) {
   const endpoint = process.env.CHRONA_TOOL_CHANNEL, token = process.env.CHRONA_TOOL_CHANNEL_TOKEN;
   if (!endpoint || !token)

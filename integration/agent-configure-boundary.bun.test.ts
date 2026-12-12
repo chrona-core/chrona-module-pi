@@ -2,7 +2,7 @@ import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__tes
 import { expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema } from "@chrona/contracts/steward";
+import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
 import { agentFixture } from "./agent-application.fixtures";
 import { callSync, kernelOrigin, type CallOrigin } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { createRuns } from "../../Chrona/packages/kernel/src/execution/runs";

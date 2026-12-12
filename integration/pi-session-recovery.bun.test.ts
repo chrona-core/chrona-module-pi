@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPiProvider, launchPiProcess } from "@chrona/provider-kit/drivers/pi/adapter/index";
+import { createPiProvider, launchPiProcess } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { createPiApplication } from "../application";
 import { toolSchemas } from "../schema";
 

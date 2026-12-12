@@ -3,7 +3,7 @@ import { moduleCallbackContractHash } from "../../Chrona/packages/kernel/src/mod
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema } from "@chrona/contracts/steward";
+import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
 import { agentFixture } from "./agent-application.fixtures";
 import { startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { createStewardRuntime } from "../../Chrona/apps/server/src/steward-runtime";

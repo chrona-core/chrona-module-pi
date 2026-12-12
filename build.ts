@@ -1,13 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stageModuleMaterial } from "@chrona/provider-kit/shell/module-material";
+import { stageModuleMaterial } from "@chrona-org/provider-kit/shell/module-material";
 import { z } from "zod";
-import { runtimeTranscriptManifestSchema } from "@chrona/contracts/steward";
+import { runtimeTranscriptManifestSchema } from "@chrona-org/provider-kit/contracts";
 import { toolSchemas, transcriptPageSchema } from "./schema";
 
-export { parameter as parameters } from "@chrona/provider-kit/shell/manifest";
-import { providerManifest, type ProviderTool } from "@chrona/provider-kit/shell/manifest";
+export { parameter as parameters } from "@chrona-org/provider-kit/shell/manifest";
+import { providerManifest, type ProviderTool } from "@chrona-org/provider-kit/shell/manifest";
 
 const transcriptManifestReply = z.union([
   runtimeTranscriptManifestSchema,
@@ -43,7 +43,7 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
       }));
     } }] });
   if (!result.success) throw new AggregateError(result.logs, "Pi module build failed");
-  const tools = fileURLToPath(import.meta.resolve("@chrona/provider-kit/drivers/pi/resources/chrona-tools"));
+  const tools = fileURLToPath(import.meta.resolve("@chrona-org/provider-kit/drivers/pi/resources/chrona-tools"));
   const extensions = await Bun.build({ entrypoints: [tools, join(sourceDir, "adapter/resources/browser-tools.ts")],
     target: "node", outdir: join(outputDir, "adapter/resources"), naming: "[name].mjs" });
   if (!extensions.success) throw new AggregateError(extensions.logs, "Pi tool extension build failed");
@@ -58,7 +58,7 @@ export async function buildPiApplication(outputDir = import.meta.dir, sourceDir 
 export async function packagePiApplication(output = import.meta.dir) {
   const directory = resolve(output);
   await buildPiApplication(directory);
-  const licenses = await Promise.all(["@chrona/contracts/LICENSE", "@chrona/provider-kit/LICENSE"].map(path =>
+  const licenses = await Promise.all(["@chrona-org/provider-kit/contracts/LICENSE", "@chrona-org/provider-kit/LICENSE"].map(path =>
     readFile(fileURLToPath(import.meta.resolve(path)), "utf8")));
   await writeFile(join(directory, "THIRD-PARTY-NOTICES.txt"), licenses.join("\n"));
   return stageModuleMaterial(directory, { sourceDirectory: directory,

@@ -1,1 +1,1 @@
-export * from "@chrona/provider-kit/drivers/pi/operations";
+export * from "@chrona-org/provider-kit/drivers/pi/operations";

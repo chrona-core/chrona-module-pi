@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { hostname, homedir, platform } from "node:os";
-import { createDirectoryBrowser } from "@chrona/provider-kit/transport/directories";
-import { fileReadArgs, readBoundedFile } from "@chrona/provider-kit/transport/files";
-import { createPreviewBridge, readPreview } from "@chrona/provider-kit/transport/preview-bridge";
-import { directoryArgs } from "@chrona/provider-kit/transport/remote-protocol";
-import { ProviderError } from "@chrona/provider-kit/shell/operations";
+import { createDirectoryBrowser } from "@chrona-org/provider-kit/transport/directories";
+import { fileReadArgs, readBoundedFile } from "@chrona-org/provider-kit/transport/files";
+import { createPreviewBridge, readPreview } from "@chrona-org/provider-kit/transport/preview-bridge";
+import { directoryArgs } from "@chrona-org/provider-kit/transport/remote-protocol";
+import { ProviderError } from "@chrona-org/provider-kit/shell/operations";
 import { z } from "zod";
-import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona/contracts/steward";
-import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionUnavailable, piLaunchConfig, type PiProviderOptions } from "@chrona/provider-kit/drivers/pi/adapter/index";
+import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona-org/provider-kit/contracts";
+import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionUnavailable, piLaunchConfig, type PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
 import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
-import { createPiToolProgress, projectPiSubagents } from "@chrona/provider-kit/drivers/pi/adapter/subagent-transcript";
+import { createPiToolProgress, projectPiSubagents } from "@chrona-org/provider-kit/drivers/pi/adapter/subagent-transcript";
 
 import { createRegistration } from "./registration";
 export { REGISTRATION } from "./registration";

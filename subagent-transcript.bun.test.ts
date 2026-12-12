@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { compileModuleOutput, runtimeTranscriptSchema, type ProviderRunInput, type ProviderTranscriptItem } from "@chrona/contracts/steward";
+import { compileModuleOutput, runtimeTranscriptSchema, type ProviderRunInput, type ProviderTranscriptItem } from "@chrona-org/provider-kit/contracts";
 import { createPiApplication } from "./application";
 import { manifest } from "./build";
 import { transcriptPageSchema } from "./schema";

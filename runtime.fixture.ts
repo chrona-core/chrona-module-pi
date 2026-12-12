@@ -2,9 +2,9 @@ import { strict as assert } from "node:assert";
 import { mock } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProviderRunInput } from "@chrona/contracts/steward";
-import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "@chrona/provider-kit/drivers/pi/adapter/pi-transcript";
-import { piModelCatalogPage } from "@chrona/provider-kit/drivers/pi/adapter/pi-model-catalog";
+import type { ProviderRunInput } from "@chrona-org/provider-kit/contracts";
+import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "@chrona-org/provider-kit/drivers/pi/adapter/pi-transcript";
+import { piModelCatalogPage } from "@chrona-org/provider-kit/drivers/pi/adapter/pi-model-catalog";
 
 type Trigger = { id: string; args: Record<string, unknown>; caller?: { kind: string }; call?: { id: string } };
 let tool!: (value: Trigger) => Promise<{ result: unknown }>, activated!: () => Promise<unknown>, disconnect!: () => void;
@@ -19,7 +19,7 @@ class ModelError extends Error { constructor(readonly code: string, message: str
 mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependencies: { web: "web-module-id" }, async call(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; } },
   on(name: string, callback: typeof tool & typeof activated) { if (name === "tool") tool = callback; if (name === "activated") activated = callback; }, onDisconnect(callback: () => void) { disconnect = callback; },
 }));
-mock.module("@chrona/provider-kit/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
+mock.module("@chrona-org/provider-kit/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
   async inspectPiLaunch() { return null; },
   async listPiModels() { return ["fixture/available"]; },
   piModelCatalogPage,

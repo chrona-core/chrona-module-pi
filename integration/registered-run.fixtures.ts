@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema, type ProviderInteraction } from "@chrona/contracts/steward";
+import { moduleManifestSchema, type ProviderInteraction } from "@chrona-org/provider-kit/contracts";
 import { agentFixture } from "./agent-application.fixtures";
 import { callSync, kernelOrigin } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { createRuns, liveRuns } from "../../Chrona/packages/kernel/src/execution/runs";

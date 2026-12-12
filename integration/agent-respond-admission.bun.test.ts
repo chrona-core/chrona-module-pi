@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProviderInteraction } from "@chrona/contracts/steward";
+import type { ProviderInteraction } from "@chrona-org/provider-kit/contracts";
 import { liveRuns } from "../../Chrona/packages/kernel/src/execution/runs";
 import { registeredRunFixture, eventually } from "./registered-run.fixtures";
 

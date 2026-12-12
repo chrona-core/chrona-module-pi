@@ -1,4 +1,4 @@
-import { type ProviderAdapter} from "@chrona/contracts/steward";
+import { type ProviderAdapter} from "@chrona-org/provider-kit/contracts";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { chmod, link, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";

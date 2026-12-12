@@ -6,7 +6,7 @@ The app owns `createPiProvider`, process operation receipts, stop coordination, 
 
 ## Build and verification
 
-Run from the repository root with an npm-compatible registry serving the locked `@chrona` and `@chrona-org` packages. Supply the installed Chrona SDK declarations under `.chrona/chrona/` for type checking. Author supplies these declarations in an exported workspace.
+Run from the repository root with an npm-compatible registry serving the locked `@chrona-org` packages. Supply the installed Chrona SDK declarations under `.chrona/chrona/` for type checking. Author supplies these declarations in an exported workspace.
 
 ```sh
 bun install --frozen-lockfile
