@@ -46,7 +46,7 @@ test("public write/native/read/stop use one SDK-owned fake Pi process and isolat
       page => page.items.some(item => item.kind === "output"));
     expect(events).not.toHaveProperty("transcript");
     expect(events.items).toContainEqual(expect.objectContaining({ kind: "output", payload: expect.objectContaining({
-      value: { sequence: 1, from: 0, text: "Visible partial " },
+      value: { sequence: 1, from: 0, text: "Visible partial reply" },
     }) }));
     const normalized = await f.call<{ items: { kind: string }[] }>("read", { runId: run.id });
     expect(normalized.items.some(item => item.kind === "progress")).toBe(true);
