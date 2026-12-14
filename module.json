@@ -1085,6 +1085,56 @@
       "policy": "allow"
     },
     {
+      "name": "worktree",
+      "description": "创建已确认 HEAD 的独立工作树，仅限 Chat",
+      "output": {
+        "type": "object",
+        "required": [
+          "path",
+          "base"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "providerId",
+          "path",
+          "base",
+          "requestKey"
+        ]
+      },
+      "agentTool": false,
+      "agentCallable": false,
+      "visibility": [
+        "modules"
+      ],
+      "idempotent": true,
+      "policy": "allow"
+    },
+    {
       "name": "native",
       "description": "Pi native: kernel-bound provider endpoint",
       "output": {

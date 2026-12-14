@@ -1,6 +1,7 @@
 import { completionInput } from "@chrona-org/provider-kit/drivers/pi/configuration-schema";
 export { completionInput };
 import { z } from "zod";
+import { worktreeArgs, worktreeResult } from "@chrona-org/provider-kit/transport/workspace";
 import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
 import { configureInput, configureOutput, modelsInput, modelsOutput, modelSchema } from "./configuration";
 export const runOptionsSchema = z.object({ model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(), chronaRestrictedDelegation: z.literal(true).optional() }).strict();
@@ -19,6 +20,7 @@ export const toolSchemas = {
   release: [runtimeOperationSchema, z.object({ released: z.literal(true) }).strict()],
   transcript: [z.object({ sessionDir: z.string().min(1).max(8192), limit: z.number().int().min(1).max(300), runId: z.string().min(1).max(128).optional(), page: z.literal(true).optional(), cursor: z.string().min(1).max(16384).optional() }).strict().refine(value => !value.cursor || value.page === true), z.union([runtimeTranscriptSchema, transcriptPageSchema])],
   inspect: [providerInspectInput, agentInspectOutput],
+  worktree: [worktreeArgs, worktreeResult],
   native: [providerNativeInput, providerNativeOutput],
   complete: [completionInput, runtimeOperationSchema],
   settings: [settingsInput, settingsOutput],

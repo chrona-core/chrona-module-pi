@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hostname, homedir, platform } from "node:os";
+import { join } from "node:path";
+import { createWorktreeTool, inspectWorkspace, requireChatWorktreeCaller, workspaceArgs } from "@chrona-org/provider-kit/transport/workspace";
 import { createDirectoryBrowser } from "@chrona-org/provider-kit/transport/directories";
 import { fileReadArgs, readBoundedFile } from "@chrona-org/provider-kit/transport/files";
 import { createPreviewBridge, readPreview } from "@chrona-org/provider-kit/transport/preview-bridge";
@@ -15,7 +17,7 @@ import type { PrepareCompletion } from "./completions";
 import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
 import { createPiToolProgress, projectPiSubagents } from "@chrona-org/provider-kit/drivers/pi/adapter/subagent-transcript";
 
-import { createRegistration } from "./registration";
+import { createRegistration, REGISTRATION } from "./registration";
 export { REGISTRATION } from "./registration";
 export type ApplicationInput = {
   data: string; options: PiProviderOptions & { thinking?: ThinkingLevel };
@@ -40,6 +42,7 @@ async function completionReady(snapshot: ConfigurationSnapshot, provider: Provid
 }
 export function createPiApplication({ data, options, createProvider, call }: ApplicationInput) {
   const previews = createPreviewBridge();
+  const worktree = createWorktreeTool(join(data, "worktrees.sqlite"));
   const configuration = createConfiguration(data, options);
   const registration = createRegistration(configuration, call);
   async function event(callbackId: string, value: RuntimeEvent) {
@@ -151,6 +154,23 @@ export function createPiApplication({ data, options, createProvider, call }: App
     return build;
   }
   async function query({ query, version, operationId, configurationRevision, args }: z.infer<typeof providerInspectInput>) {
+    if (query === "workspace" && version === 1 && !operationId) {
+      const input = workspaceArgs.parse(args);
+      const snapshot = await configuration.snapshot(configurationRevision);
+      try { return { query, version, data: await inspectWorkspace(await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()), input) }; }
+      catch (error) {
+        if (error instanceof ProviderError) throw new PiError(error.code, error.message);
+        throw error;
+      }
+    }
+    if (query === 'template' && version === 1 && operationId) {
+      const { name } = z.strictObject({ name: z.string().min(1).max(128) }).parse(args);
+      return { query, version, data: await operations.template(operationId, name) };
+    }
+    if (query === "commands" && version === 1 && operationId) {
+      z.strictObject({}).parse(args);
+      return { query, version, data: operations.commands(operationId) };
+    }
     if (query === "context" && version === 1 && operationId) {
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
@@ -212,8 +232,20 @@ export function createPiApplication({ data, options, createProvider, call }: App
     }
     throw new PiError("invalid", "Pi does not support this inspection query, version or scope");
   }
-  async function handle(name: string, raw: unknown, caller?: { kind: string }, callId?: string) {
+  async function handle(name: string, raw: unknown, caller?: { kind: string; module?: string }, callId?: string) {
     if (!isTool(name)) throw new PiError("not_found", "Pi tool not found");
+    if (name === "worktree") {
+      try {
+        requireChatWorktreeCaller(caller);
+        const input = toolSchemas.worktree[0].parse(raw);
+        if (input.providerId !== REGISTRATION.id) throw new PiError("not_found", "Local Pi provider not found");
+        const snapshot = await configuration.snapshot();
+        return toolSchemas.worktree[1].parse(await worktree(await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()), input));
+      } catch (error) {
+        if (error instanceof ProviderError) throw new PiError(error.code, error.message);
+        throw error;
+      }
+    }
     authorize(name, caller, callId);
     const args = toolSchemas[name][0].parse(raw);
     let result: unknown;

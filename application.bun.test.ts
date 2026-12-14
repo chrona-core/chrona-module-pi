@@ -23,7 +23,13 @@ async function setup(onCall?: ApplicationInput["call"]) {
       async health() { return { available: true, sandboxed: true, error: null }; },
       async complete(input) { completeInputs.push(input); if (failCompletion) throw new Error("private account detail"); return { text: "answer", inputTokens: 5, outputTokens: 3 }; },
       async transcript() { return [{ kind: "text", at: "2026-11-11T00:00:00.000Z", text: "same session" }]; },
-      start(input) { inputs.push(input); starts++; return { done: new Promise(resolve => { finishers.push(resolve); }), async inject() {}, async abort() {}, async native(request) { native++; return { request, handle: starts }; } }; },
+      start(input) {
+        inputs.push(input); starts++;
+        return { done: new Promise(resolve => { finishers.push(resolve); }),
+          template: async (name: string) => name === 'weekly' ? input.runId : null,
+          commands: () => ({ commands: [{ name: `skill:${input.runId}`, source: "skill" as const }] }),
+          async inject() {}, async abort() {}, async native(request) { native++; return { request, handle: starts }; } };
+      },
     }; }, async call(target, args) {
       calls.push({ target, args });
       if (onCall) return onCall(target, args);
@@ -42,7 +48,7 @@ test("manifest is an ordinary pi app with structural kernel tools and owner sett
   expect(parsed.name).toBe("pi"); expect(parsed.activated).toBe(true);
   expect(parsed.uses).toEqual(["agent.register", "runtime-callback.event", "runtime-callback.before-agent-start", "tool-delegation.invoke"]);
   for (const tool of parsed.tools) {
-    expect(tool.visibility).toEqual([tool.name === "settings" || tool.name === "configure" || tool.name === "models" ? "owner" : "kernel"]);
+    expect(tool.visibility).toEqual([tool.name === "worktree" ? "modules" : ["settings", "configure", "models"].includes(tool.name) ? "owner" : "kernel"]);
     expect(tool.parameters.properties).not.toHaveProperty("input");
   }
   const start = parsed.tools.find(tool => tool.name === "start")!;
@@ -244,6 +250,30 @@ test("failed configuration registration retries its archived revision before adv
   failing = false; await app.refreshSettings();
   expect(registrations).toHaveLength(2); expect(registrations[1]).toEqual(registrations[0]);
 });
+test("[CHAT-080] [CHAT-088] [PI-028] Pi registers run commands and resolves only the selected live operation", async () => {
+  const f = await setup();
+  expect(REGISTRATION.inspections).toContainEqual({ query: "commands", version: 1, scope: "run" });
+  expect(REGISTRATION.inspections).toContainEqual({ query: 'template', version: 1, scope: 'run' });
+  const query = { query: "commands", version: 1 };
+  const inspect = (operationId: string) => f.application.handle("inspect", { ...query, operationId }, kernel);
+  await expect(f.application.handle("inspect", query, kernel)).rejects.toMatchObject({ code: "invalid" });
+  await expect(inspect(f.request.operationId)).rejects.toMatchObject({ code: "unavailable" });
+  expect(f.counts().starts).toBe(0);
+  await f.application.handle("start", f.request, kernel);
+  await f.application.handle("start", { ...f.request, operationId: "two", runId: "run-two" }, kernel);
+  try {
+    await expect(inspect("one")).resolves.toEqual({ ...query, data: { commands: [{ name: "skill:run-one", source: "skill" }] } });
+    await expect(inspect("two")).resolves.toEqual({ ...query, data: { commands: [{ name: "skill:run-two", source: "skill" }] } });
+    const template = (name: string) => f.application.handle('inspect', { query: 'template', operationId: 'two', version: 1, args: { name } }, kernel);
+    await expect(template('weekly')).resolves.toMatchObject({ data: { text: 'run-two' } });
+    await expect(template('other')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(inspect("run-two")).rejects.toMatchObject({ code: "unavailable" });
+    await expect(f.application.handle("inspect", { ...query, operationId: "one", args: { cwd: f.data } }, kernel)).rejects.toThrow();
+    expect(f.counts()).toEqual({ starts: 2, native: 0 });
+  } finally { f.finish(); f.finish(1); await f.application.stop(); }
+  await expect(inspect("one")).rejects.toMatchObject({ code: "unavailable" });
+});
+
 test("a valid native request whose full reply exceeds the shared envelope fails explicitly without a second process", async () => {
   const f = await setup(); await f.application.handle("start", f.request, kernel);
   const request = { type: "future_native", value: "x".repeat(65500) };
@@ -327,4 +357,43 @@ test("Pi preserves kernel cwd and session storage while rejecting launch identit
   await f.application.handle("start", request, kernel);
   expect(f.inputs[0]).toMatchObject({ cwd, sessionDir, runId: request.runId, token: request.token, sessionId: null });
   f.finish(); await f.application.stop();
+});
+
+
+test("[CHAT-086] [CHAT-087] [PI-027] Pi exposes a provider-scoped workspace and Chat-only direct worktree results", async () => {
+  const f = await setup();
+  try {
+    const root = join(f.data, "project");
+    await mkdir(root);
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", ...args], { cwd: root, env: {
+        PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Fixture",
+        GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+      } });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return result.stdout.toString().trim();
+    };
+    git("init", "-q");
+    await writeFile(join(root, "README"), "base\n");
+    git("add", "README");
+    git("commit", "-qm", "baseline");
+    const base = git("rev-parse", "HEAD");
+    expect(REGISTRATION.inspections).toContainEqual({ query: "workspace", version: 1, scope: "provider" });
+    expect(manifest().tools.find(tool => tool.name === "worktree")).toMatchObject({ visibility: ["modules"], agentTool: false, agentCallable: false, idempotent: true });
+    const query = { query: "workspace", version: 1, configurationRevision: f.request.configurationRevision, args: { path: root, action: "list" } };
+    expect(await f.application.handle("inspect", query, kernel)).toEqual({ query: "workspace", version: 1, data: { entries: [{ name: "README", kind: "file" }], truncated: false } });
+    await expect(f.application.handle("inspect", { ...query, operationId: "unrelated" }, kernel)).rejects.toMatchObject({ code: "invalid" });
+    const input = { providerId: "pi", path: root, base, requestKey: "local-worktree" };
+    for (const caller of [undefined, owner, kernel, { kind: "system", module: "chat" }, { kind: "module", module: "author" }]) {
+      await expect(f.application.handle("worktree", input, caller)).rejects.toMatchObject({ code: "forbidden" });
+    }
+    const chat = { kind: "module", module: "chat" };
+    await expect(f.application.handle("worktree", { ...input, providerId: "other" }, chat)).rejects.toMatchObject({ code: "not_found" });
+    const created = toolSchemas.worktree[1].parse(await f.application.handle("worktree", input, chat));
+    expect(created.path).not.toBe(root);
+    expect(created.base).toBe(base);
+    await expect(readFile(join(created.path, "README"), "utf8")).resolves.toBe("base\n");
+    expect(await f.application.handle("worktree", input, chat)).toEqual(created);
+    expect(f.counts().starts).toBe(0);
+  } finally { await f.application.stop(); }
 });

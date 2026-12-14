@@ -22,7 +22,8 @@ export function manifest() {
   };
   const endpoints = Object.fromEntries(Object.entries(toolSchemas).map(([name, [input, output]]) => [name, {
     input, output: name === "transcript" ? transcriptManifestReply : output, description: descriptions[name] ?? `Pi ${name}: kernel-bound provider endpoint`,
-    visibility: descriptions[name] ? "owner" : "kernel", ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}),
+    visibility: name === "worktree" ? "modules" : descriptions[name] ? "owner" : "kernel",
+    ...(name === "worktree" ? { description: "创建已确认 HEAD 的独立工作树，仅限 Chat", agentTool: false, agentCallable: false, idempotent: true } : {}), ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}),
     ...(name === "settings" || name === "configure" ? { agentTool: false } : {}),
   } satisfies ProviderTool]));
   return providerManifest({ name: "pi", description: "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",

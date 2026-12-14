@@ -44,6 +44,9 @@
 | PI-023 | 模型分页期间配置变化，或 Pi 当前用量无法估计 | 继续检查模型或会话用量 | 新配置使用对应模型目录；未知 token 用量允许 null | 游标与所查询的 revision 不一致时返回 `conflict`，不可用模型目录明确失败 | `API` `runtime.bun.test.ts`（`[PI-023]`，配置 revision 隔离、目录失败和未知用量） | `tested` |
 | PI-024 | 对话或 completion 占用并发容量 | 有效终态形成后准入另一个操作 | 原操作仍可查询，但终态不再占用并发容量，新操作可以开始 | 未确认终态仍占用容量；容量不足返回 `capacity` | `Unit` `operations.bun.test.ts`（`[PI-024]`，覆盖双向容量争用、停止未确认、终态释放及历史查询） | `tested` |
 | PI-025 | Pi `subagent` 工具通过 `pi-subagents` 发起前台单代理或工作流 | 运行期间及结果落盘后读取 `transcript` | 使用既有 tool/result 项发布 Pi 投影。独立调用沿用 Pi `callId`，工作流子项以父调用和 `workflowChildren.childId` 生成稳定子 `callId`，共享父 `batchId`。RPC 部分结果中的进度及 JSONL 工具结果中的终态和工具摘要经脱敏与共享契约裁剪 | 工作流进行中的 metadata 只提供状态与活动计数，缺少步骤时保留可用摘要。Pi 抛错丢弃工作流详情时，历史保留普通错误结果。结构化后台回执立即投影为运行中，完成通知按运行标识更新原卡片，重读会话可恢复状态与结果摘要。异步工作流使用一张工作流卡。摘要优先使用结构化输出，兜底文本省略 Pi 生成的包络说明。管理调用及未知格式保持普通工具项，分页空间不足时保留原始项和游标 | `Unit` / `API` `subagent-transcript.bun.test.ts`、`Integration` `transcript-sdk.bun.test.ts`（`[PI-025]`） | `tested` |
+| PI-026 | kernel 已启动本地 Pi Run | 以 operationId 调用 `inspect` 的 `commands` v1 | 按 CHAT-080 返回当前运行的缓存命令，登记 scope 为 `run` | 缺少 operationId、额外入参、未知或已结束的操作不可读，不启动探测进程 | `Integration` `application.bun.test.ts`（`[CHAT-080]`） | `tested` |
+| PI-028 | 本地 Pi 活动操作 | 按名称检查 template v1 | 只读取指定操作可预览的模板 | 其他操作或缺失模板拒绝 | Integration application.bun.test.ts CHAT-088 | tested |
+| PI-027 | 已选择本地 Pi 项目 | 以 provider scope 检查 workspace v1；Chat 调用 `worktree` | 返回有界的目录或 Git 审查；创建工具直接返回 `{path,base}` | 仅 `caller.kind=module` 且 `caller.module=chat` 可创建 | `Integration` `application.bun.test.ts`（`[CHAT-086]` / `[CHAT-087]`） | `tested` |
 
 ## 3. 模块级不变量与状态转换
 
