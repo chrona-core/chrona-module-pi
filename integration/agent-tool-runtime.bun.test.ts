@@ -3,7 +3,7 @@ import { moduleCallbackContractHash } from "../../Chrona/packages/kernel/src/mod
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
 import { agentFixture } from "./agent-application.fixtures";
 import { startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { createStewardRuntime } from "../../Chrona/apps/server/src/steward-runtime";
@@ -19,7 +19,7 @@ async function fixture() {
   const db = f.ports.db;
   const entry = await db.module.create({ data: { workspaceId: f.workspaceId, name: "execution-test-entry", activeHash: "v1" } });
   await db.moduleVersion.create({ data: { moduleId: entry.id, hash: "v1", source: "user", status: "approved", intent: {}, report: {},
-    manifest: moduleManifestSchema.parse({ name: entry.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["modules.list"] }) } });
+    manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: entry.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["modules.list"] }) } });
   const context = await db.agentContext.create({ data: { workspaceId: f.workspaceId, ownerId: "owner", moduleId: entry.id, hash: "v1" } });
   await db.run.update({ where: { id: f.input.runId }, data: { sessionId: context.id } });
   const selected = await selectContextTools(runtime.ports, { workspaceId: f.workspaceId, ownerId: "owner", caller: { kind: "module", moduleId: entry.id, hash: "v1" } }, ["modules.list"]);

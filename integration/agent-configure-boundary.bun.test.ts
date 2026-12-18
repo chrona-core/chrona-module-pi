@@ -2,7 +2,7 @@ import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__tes
 import { expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
 import { agentFixture } from "./agent-application.fixtures";
 import { callSync, kernelOrigin, type CallOrigin } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { createRuns } from "../../Chrona/packages/kernel/src/execution/runs";
@@ -12,7 +12,7 @@ type Fixture = Awaited<ReturnType<typeof agentFixture>>;
 function owner(f: Fixture): CallOrigin { return { ...kernelOrigin(f.workspaceId), caller: { kind: "owner", via: null } }; }
 async function consumer(f: Fixture, name: string, uses = ["agent.run", "agent.read", "agent.stop"]) {
   const source = `import {chrona,on} from 'chrona';on('tool',async t=>({result:await chrona.call({moduleId:chrona.dependencies.pi,tool:'configure'},t.args)}));`;
-  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], effects: [], uses,
+  const manifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name, entry: "index.ts", tests: ["test.ts"], effects: [], uses,
     tools: [{ name: "configure-pi", description: "Configure the provider", visibility: ["owner"], parameters: { type: "object", properties: {} }, output: {} }] });
   const module = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, status: "active" } });
   const hash = await installTestModuleVersion(f.ports, module, manifest, name, source);

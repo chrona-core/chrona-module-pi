@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema, type ProviderInteraction } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
+import { type ProviderInteraction } from "@chrona-org/provider-kit/contracts";
 import { agentFixture } from "./agent-application.fixtures";
 import { callSync, kernelOrigin } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { createRuns, liveRuns } from "../../Chrona/packages/kernel/src/execution/runs";
@@ -14,7 +15,7 @@ export async function registeredRunFixture(prompt = "Offline acceptance prompt",
     await f.ports.db.run.update({ where: { id: f.input.runId }, data: { status: "cancelled", stopStatus: "confirmed" } });
     async function caller(name: string) {
       const row = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, activeHash: "caller-v1", status: "active" } });
-      const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", tests: ["test.ts"], tools: [{ name: "noop", description: "Acceptance fixture tool", parameters: { type: "object", properties: {}, required: [] }, output: { type: "null" } }], effects: [], uses: ["agent.providers", "agent.run", "agent.read", "agent.write", "agent.stop", "agent.native"] });
+      const manifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name, entry: "index.ts", tests: ["test.ts"], tools: [{ name: "noop", description: "Acceptance fixture tool", parameters: { type: "object", properties: {}, required: [] }, output: { type: "null" } }], effects: [], uses: ["agent.providers", "agent.run", "agent.read", "agent.write", "agent.stop", "agent.native"] });
       await f.ports.db.moduleVersion.create({ data: { moduleId: row.id, hash: row.activeHash!, manifest, source: "user", status: "approved", intent: {}, report: {} } });
       return { ...kernelOrigin(f.workspaceId), caller: { kind: "module" as const, module: name, moduleId: row.id, hash: row.activeHash! } };
     }

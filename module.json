@@ -1,10 +1,19 @@
 {
+  "manifestVersion": 1,
+  "version": "0.1.0",
+  "provides": {
+    "provider": "1.0.0"
+  },
+  "requires": {
+    "kernel.agent": "^1.0.0"
+  },
   "name": "pi",
   "description": "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
   "entry": "index.ts",
   "tools": [
     {
       "name": "health",
+      "contract": "provider",
       "description": "Pi health: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -54,6 +63,7 @@
     },
     {
       "name": "start",
+      "contract": "provider",
       "description": "Pi start: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -249,6 +259,7 @@
     },
     {
       "name": "status",
+      "contract": "provider",
       "description": "Pi status: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -366,6 +377,7 @@
     },
     {
       "name": "inject",
+      "contract": "provider",
       "description": "Pi inject: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -422,6 +434,7 @@
     },
     {
       "name": "abort",
+      "contract": "provider",
       "description": "Pi abort: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -455,6 +468,7 @@
     },
     {
       "name": "release",
+      "contract": "provider",
       "description": "Pi release: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -488,6 +502,7 @@
     },
     {
       "name": "transcript",
+      "contract": "provider",
       "description": "Pi transcript: kernel-bound provider endpoint",
       "output": {
         "anyOf": [
@@ -1028,6 +1043,7 @@
     },
     {
       "name": "inspect",
+      "contract": "provider",
       "description": "Pi inspect: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -1086,6 +1102,7 @@
     },
     {
       "name": "worktree",
+      "contract": "provider",
       "description": "创建已确认 HEAD 的独立工作树，仅限 Chat",
       "output": {
         "type": "object",
@@ -1136,6 +1153,7 @@
     },
     {
       "name": "native",
+      "contract": "provider",
       "description": "Pi native: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -1176,6 +1194,7 @@
     },
     {
       "name": "complete",
+      "contract": "provider",
       "description": "Pi complete: kernel-bound provider endpoint",
       "output": {
         "type": "object",

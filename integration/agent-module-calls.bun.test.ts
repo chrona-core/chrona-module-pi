@@ -2,7 +2,7 @@ import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__tes
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
 import { agentFixture as fixture } from "./agent-application.fixtures";
 import { eventually } from "./registered-run.fixtures";
 import { assertExecutionModuleIdle } from "../../Chrona/packages/kernel/src/execution/execution-module-guard";
@@ -18,7 +18,7 @@ type Read = { run: { runId: string; status: string; active: boolean }; items: { 
 const owner = (f: Fixture) => ({ ...kernelOrigin(f.workspaceId), caller: { kind: "owner" as const, via: null } });
 const agentUses = ["agent.run", "agent.inspect", "agent.read", "agent.write", "agent.stop", "agent.native"];
 async function install(f: Fixture, name: string, source: string, tools = ["relay"], uses = agentUses, readOnly = false) {
-  const manifest = moduleManifestSchema.parse({ name, entry: "index.ts", effects: [], uses, model: { tier: "any", maxCalls: 1, maxOutputTokens: 100 }, tests: ["test.ts"],
+  const manifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name, entry: "index.ts", effects: [], uses, model: { tier: "any", maxCalls: 1, maxOutputTokens: 100 }, tests: ["test.ts"],
     tools: tools.map(name => ({ name, ...(readOnly ? { readOnly: true } : {}), description: "Offline SDK fixture", visibility: ["owner"], parameters: { type: "object", properties: name === "relay" ? { tool: { type: "string" }, args: { type: "string" }, key: { type: "string" } } : {} }, output: {} })) });
   const module = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name, status: "active" } });
   const hash = await installTestModuleVersion(f.ports, module, manifest, name, source);
@@ -60,7 +60,7 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
     expect(await createRuns(f.ports, f.workspaceId).claimNext("background")).toBeNull();
 
     const sinkSource = `import {on} from 'chrona';on('tool',async t=>({result:{caller:t.caller}}));`;
-    const sinkManifest = moduleManifestSchema.parse({ name: "context-sink", entry: "index.ts", effects: [], tests: ["test.ts"], tools: [{ name: "observe", description: "Caller fixture", visibility: ["modules"], parameters: { type: "object", properties: {} }, output: {} }] });
+    const sinkManifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: "context-sink", entry: "index.ts", effects: [], tests: ["test.ts"], tools: [{ name: "observe", description: "Caller fixture", visibility: ["modules"], parameters: { type: "object", properties: {} }, output: {} }] });
     const sink = await f.ports.db.module.create({ data: { workspaceId: f.workspaceId, name: "context-sink", status: "active" } });
     await installTestModuleVersion(f.ports, sink, sinkManifest, "context-sink", sinkSource);
     expect(await relay("run", { ...input, tools: [{ moduleId: consumer.module.id, tool: "relay" }] }, "owner-escalation")).toMatchObject({ error: "forbidden" });

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { callSync, kernelOrigin, enqueueCall } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { registerLocalRuntime, runtimeCall, startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { createPiOperations } from "../operations";
-import { moduleManifestSchema, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
+import { type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { retainProviderCallbacks } from "../../Chrona/packages/kernel/src/agent/local-provider";
 import { moduleSupervisor } from "../../Chrona/packages/kernel/src/modules/module-supervisor";
 import { callProviderEndpoint } from "../../Chrona/packages/kernel/src/agent/agent-provider";
@@ -83,7 +84,7 @@ test("callback references share only db and dataDir scope and release only their
     for (const [database, workspaceId] of [[db, workspace.id], [db, other.id], [foreignDb, workspace.id]] as const) {
       const id = workspaceId === other.id ? "other-provider" : provider.moduleId;
       await database.module.create({ data: { id, workspaceId, name: "callback-provider", activeHash: provider.hash } });
-      await database.moduleVersion.create({ data: { moduleId: id, hash: provider.hash, source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ name: "callback-provider", entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
+      await database.moduleVersion.create({ data: { moduleId: id, hash: provider.hash, source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: "callback-provider", entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
     }
     const ports = { db, dataDir: root, now: () => new Date(), publicUrl: null };
     const derived: typeof ports = Object.create(ports);
@@ -187,7 +188,7 @@ test("completion wake references are scoped to the exact operation, workspace an
   const ports = { db, dataDir: root, now: () => new Date(), publicUrl: null };
   let settled = false;
   const provider = await db.module.create({ data: { workspaceId: workspace.id, name: "settled-provider", activeHash: "hash" } });
-  await db.moduleVersion.create({ data: { moduleId: provider.id, hash: "hash", source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ name: provider.name, entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
+  await db.moduleVersion.create({ data: { moduleId: provider.id, hash: "hash", source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: provider.name, entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
   const registration = { provider: { moduleId: provider.id, hash: "hash" }, operationId: "actual-run", settled: () => { settled = true; } };
   const callback = retainProviderCallbacks(ports, workspace.id, registration);
   registration.operationId = "other-run";

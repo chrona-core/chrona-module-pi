@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { moduleManifestSchema, runtimeStartSchema } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
+import { runtimeStartSchema } from "@chrona-org/provider-kit/contracts";
 import { buildPiApplication, packagePiApplication, parameters } from "../build";
 import { validateToolArgs } from "../../Chrona/packages/kernel/src/modules/module-tool-contract";
 

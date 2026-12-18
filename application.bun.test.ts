@@ -6,7 +6,6 @@ import type { ProviderAdapter, ProviderRunInput } from "@chrona-org/provider-kit
 import { createPiApplication, publicError, REGISTRATION, type ApplicationInput } from "./application";
 import { manifest } from "./build";
 import { toolSchemas } from "./schema";
-import { moduleManifestSchema } from "@chrona-org/provider-kit/contracts";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -44,7 +43,8 @@ async function setup(onCall?: ApplicationInput["call"]) {
 }
 const kernel = { kind: "kernel" }, owner = { kind: "owner" };
 test("manifest is an ordinary pi app with structural kernel tools and owner settings", async () => {
-  const parsed = moduleManifestSchema.parse(manifest());
+  const parsed = manifest();
+  expect(parsed).toMatchObject({ manifestVersion: 1, version: "0.1.0", provides: { provider: "1.0.0" } });
   expect(parsed.name).toBe("pi"); expect(parsed.activated).toBe(true);
   expect(parsed.uses).toEqual(["agent.register", "runtime-callback.event", "runtime-callback.before-agent-start", "tool-delegation.invoke"]);
   for (const tool of parsed.tools) {

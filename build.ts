@@ -26,10 +26,13 @@ export function manifest() {
     ...(name === "worktree" ? { description: "创建已确认 HEAD 的独立工作树，仅限 Chat", agentTool: false, agentCallable: false, idempotent: true } : {}), ...(name === "inspect" || name === "transcript" ? { readOnly: true } : {}),
     ...(name === "settings" || name === "configure" ? { agentTool: false } : {}),
   } satisfies ProviderTool]));
-  return providerManifest({ name: "pi", description: "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
+  const base = providerManifest({ name: "pi", description: "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
     entry: "index.ts", keepAlive: true, activated: true, uses: ["agent.register", "runtime-callback.event", "runtime-callback.before-agent-start", "tool-delegation.invoke"],
     effects: ["network"], data: { schema: 1 }, tests: ["test-entry.ts"],
   }, endpoints);
+  return { manifestVersion: 1, version: "0.1.0", provides: { provider: "1.0.0" }, requires: { "kernel.agent": "^1.0.0" },
+    ...base, tools: base.tools.map(tool => tool.visibility.includes("kernel") || tool.visibility.includes("modules")
+      ? { ...tool, contract: "provider" } : tool) };
 }
 export async function buildPiApplication(outputDir = import.meta.dir, sourceDir = outputDir) {
   await mkdir(outputDir, { recursive: true });

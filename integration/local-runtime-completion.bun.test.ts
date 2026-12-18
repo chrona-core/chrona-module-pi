@@ -2,7 +2,8 @@ import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__tes
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { moduleManifestSchema, type AgentProviderRegistration, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
+import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
+import { type AgentProviderRegistration, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { createPiCompletion, launchPiProcess } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { agent } from "../../Chrona/packages/kernel/src/system/agent";
 import { registerAgentProvider } from "../../Chrona/packages/kernel/src/agent/agent-provider";
@@ -68,7 +69,7 @@ else console.log(JSON.stringify({type:'message_end',message:{role:'assistant',mo
   const declaration: AgentProviderRegistration = { ...REGISTRATION, configuration: { ...REGISTRATION.configuration!, revision: settings.revision } };
   await registerAgentProvider(ports, workspaceId, { kind: "module", module: "pi", moduleId: backend.id, hash: backend.activeHash! }, declaration);
   const callerModule = await db.module.create({ data: { workspaceId, name: "completion-caller", status: "active", activeHash: "caller-v1" } });
-  await db.moduleVersion.create({ data: { moduleId: callerModule.id, hash: callerModule.activeHash!, manifest: moduleManifestSchema.parse({ name: callerModule.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["agent.run", "agent.stop", "agent.read"], model: { tier: "any", maxCalls: 2, maxOutputTokens: 20 } }), source: "user", status: "approved", intent: {}, report: {} } });
+  await db.moduleVersion.create({ data: { moduleId: callerModule.id, hash: callerModule.activeHash!, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: callerModule.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["agent.run", "agent.stop", "agent.read"], model: { tier: "any", maxCalls: 2, maxOutputTokens: 20 } }), source: "user", status: "approved", intent: {}, report: {} } });
   const caller = { kind: "module" as const, module: callerModule.name, moduleId: callerModule.id, hash: callerModule.activeHash! };
   const invoke = (name: string, args: Record<string, unknown>, key = name) => agent.handle({ ports, workspaceId, caller, call: { id: key, key }, run: { eventKey: "execution:completion" } }, name, args);
   const admitted = await invoke("run", { kind: "completion", prompt: "private prompt", providerOptions: { maxOutputTokens: 10 } }, "admit") as { runId: string };
