@@ -14,11 +14,10 @@ index 79109f6d..d5f24e2f 100644
    ])).max(300);
  }
 diff --git a/src/drivers/pi/adapter/pi-provider.ts b/src/drivers/pi/adapter/pi-provider.ts
-index 7b8a7d4..fa1d081 100644
+index a1c5aff..b03d755 100644
 --- a/src/drivers/pi/adapter/pi-provider.ts
 +++ b/src/drivers/pi/adapter/pi-provider.ts
-@@ -42,6 +42,26 @@ function discard(session: Session) {
- }
+@@ -43,4 +43,25 @@ function discard(session: Session) {
  const object = (value: unknown): RecordValue => value !== null && typeof value === "object" && !Array.isArray(value) ? value as RecordValue : {};
  const liveReplies = new Map<string, { owner: object; item: ProviderTranscriptItem }>();
 +type Tool = Extract<ProviderTranscriptItem, { kind: 'tool' }>;
@@ -28,13 +27,14 @@ index 7b8a7d4..fa1d081 100644
 +  return live ? [...live.calls.values()].flatMap(({ item }) => item.id === input.runId ? [item] : []) : [];
 +}
 +
-+// Never publish incomplete JSON. Expose only a command name or a bounded file path.
++// Only project a bounded first field. Stop code at strings, comments or sensitive names.
 +function preview(tool: string, prefix: string, secrets: string[]) {
-+  const field = tool === 'bash' ? 'command' : ['read', 'write', 'edit', 'ls', 'find', 'grep'].includes(tool) ? 'path' : null;
++  const field = tool === 'codemode' ? 'code' : tool === 'bash' ? 'command' : ['read', 'write', 'edit', 'ls', 'find', 'grep'].includes(tool) ? 'path' : null;
 +  if (!field) return '{}';
-+  const match = /^\s*\{\s*"(command|path)"\s*:\s*"([^"\\\r\n]*)/.exec(prefix);
++  const match = /^\s*\{\s*"(command|path|code)"\s*:\s*"([^"\\\r\n]*)/.exec(prefix);
 +  if (!match || match[1] !== field) return '{}';
-+  const value = field === 'command' ? match[2]!.match(/^[\w.-]+/)?.[0] : match[2];
++  const value = field === 'command' ? match[2]!.match(/^[\w.-]+/)?.[0]
++    : field === 'code' ? match[2]!.split(/['`/]|password|api[_-]?key|token|secret|bearer|sk-/i, 1)[0] : match[2];
 +  if (!value || secrets.some(secret => secret && value.includes(secret))) return '{}';
 +  for (const secret of secrets) {
 +    for (let n = Math.min(value.length, secret.length - 1); n > 0; n--) if (value.endsWith(secret.slice(0, n))) return '{}';
@@ -43,9 +43,7 @@ index 7b8a7d4..fa1d081 100644
 +}
 
  export function readPiLiveReply(input: { sessionDir: string; runId?: string }) {
-   const reply = liveReplies.get(input.sessionDir);
-@@ -50,13 +70,23 @@ export function readPiLiveReply(input: { sessionDir: string; runId?: string }) {
-
+@@ -51,11 +72,21 @@ export function readPiLiveReply(input: { sessionDir: string; runId?: string }) {
  export async function readPiTranscript(input: { sessionDir: string; limit: number; runId?: string }) {
    const history = await piTranscript(input);
 -  const item = readPiLiveReply(input);
@@ -73,25 +71,19 @@ index 7b8a7d4..fa1d081 100644
 +  return items;
  }
 
- const imagesFor = (images: ProviderRunInput["images"]) => images?.map(image => ({ type: "image", data: image.base64, mimeType: image.mime }));
-@@ -163,6 +193,7 @@ class PiRun {
-   private finalize() {
+@@ -164,4 +195,5 @@ class PiRun {
      if (this.settled) return;
      this.settled = true;
 +    this.clearLiveTools();
      clearTimeout(this.subagentTimer);
      this.clearLiveReply();
-     clearTimeout(this.timer); clearTimeout(this.poll); clearTimeout(this.killTimer); clearTimeout(this.idle);
-@@ -183,6 +214,7 @@ class PiRun {
-     this.settled = true;
+@@ -184,4 +216,5 @@ class PiRun {
      clearTimeout(this.subagentTimer);
      this.clearLiveReply();
 +    this.clearLiveTools();
      void this.toolChannel?.close();
      clearTimeout(this.timer); clearTimeout(this.poll); clearTimeout(this.killTimer); clearTimeout(this.idle);
-     this.events?.interrupt();
-@@ -388,6 +420,36 @@ class PiRun {
-     this.liveAt = "";
+@@ -389,4 +422,34 @@ class PiRun {
      this.liveBlock = undefined;
    }
 +  private readonly calls = new Map<number, { item: Tool; prefix: string }>();
@@ -126,9 +118,16 @@ index 7b8a7d4..fa1d081 100644
 +  }
    private updateLiveReply(event: RecordValue) {
      const update = object(event.assistantMessageEvent);
-     const thinking = update.type === "thinking_delta";
-@@ -458,9 +520,21 @@ class PiRun {
-       case "agent_start": this.clearLiveReply(); this.streaming = true; this.sessionSettled = false; this.modelError = null; this.epoch++; break;
+@@ -452,4 +515,8 @@ class PiRun {
+       return;
+     }
++    // Raw observers mirror the current fragment synchronously, including the last one before a pause.
++    const update = object(event.assistantMessageEvent);
++    const toolUpdate = event.type === 'message_update' && String(update.type).startsWith('toolcall_');
++    if (toolUpdate) this.updateLiveTool(update);
+     this.observe(event);
+     this.trackSubagents(event);
+@@ -459,7 +526,17 @@ class PiRun {
        case "auto_retry_end": this.retryEnd(event); break;
        case "compaction_start": case "summarization_retry_scheduled": this.sessionSettled = false; this.epoch++; break;
 -      case "message_start": if (object(event.message).role === "assistant") this.clearLiveReply(); break;
@@ -136,9 +135,7 @@ index 7b8a7d4..fa1d081 100644
 -      case "auto_retry_start": this.clearLiveReply(); this.retrying = true; this.sessionSettled = false; this.epoch++; break;
 +      case "message_start": if (object(event.message).role === "assistant") { this.clearLiveReply(); this.clearLiveTools(); } break;
 +      case "message_update": {
-+        const update = object(event.assistantMessageEvent);
-+        if (String(update.type).startsWith('toolcall_')) this.updateLiveTool(update);
-+        else this.updateLiveReply(event);
++        if (!toolUpdate) this.updateLiveReply(event);
 +        break;
 +      }
 +      case "tool_execution_start": case "tool_execution_end": {
@@ -151,7 +148,6 @@ index 7b8a7d4..fa1d081 100644
 +      case "auto_retry_start": this.clearLiveTools(); this.clearLiveReply(); this.retrying = true; this.sessionSettled = false; this.epoch++; break;
        case "message_end": if (object(event.message).role === "assistant") this.clearLiveReply(); this.messageEnd(event.message); break;
        case "agent_end": this.agentEnd(event); break;
-       case "agent_settled": this.agentSettled(event); break;
 diff --git a/src/drivers/pi/adapter/pi-transcript.ts b/src/drivers/pi/adapter/pi-transcript.ts
 index cdcc6e1..52303f9 100644
 --- a/src/drivers/pi/adapter/pi-transcript.ts
