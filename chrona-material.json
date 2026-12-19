@@ -19,6 +19,7 @@
     "module.json",
     "operations.ts",
     "package.json",
+    "patches/provider-kit-0.3.0.patch",
     "registration.ts",
     "runtime.ts",
     "schema.ts",
@@ -37,11 +38,11 @@
     },
     {
       "path": "runtime.js",
-      "sha256": "5d91b3cb64af7dd1bb2e80470dfff38de2a5c10e13b5097ceb9e5af9103b6ba4"
+      "sha256": "5de0ce3ea27169b5aad46e62eb98b4b13135dfae2e3a07c22d6f7414294d1377"
     },
     {
       "path": "test.js",
-      "sha256": "fe9d9da8a8b23df1d540e3e2f09a23e07bbd0eef96d22cde8967cda284347105"
+      "sha256": "24ce27de37ffdf35ecac5381c41d5c97a6427d9edaa04abd860b7fe32a130e54"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",
@@ -52,7 +53,7 @@
     "commands": [
       "bun build.ts"
     ],
-    "toolchain": "Bun 1.4.4",
+    "toolchain": "Bun 1.4.5",
     "target": "bun"
   }
 }

@@ -7,6 +7,9 @@
     "zod": "4.6.7",
     "@chrona-org/provider-kit": "0.3.0"
   },
+  "patchedDependencies": {
+    "@chrona-org/provider-kit@0.3.0": "patches/provider-kit-0.3.0.patch"
+  },
   "scripts": {
     "build": "bun run build.ts",
     "test": "bun run build.ts && bun test . && bun run test.ts",

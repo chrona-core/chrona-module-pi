@@ -69,7 +69,7 @@ export async function packagePiApplication(output = import.meta.dir) {
   return stageModuleMaterial(directory, { sourceDirectory: directory,
     source: ["LICENSE", "README.md", "adapter/resources/browser-tools.ts", "application.ts", "browser.ts", "build.ts",
       "bun.lock", "completions.ts", "configuration.ts", "docs/behavior-spec.md", "host-recovery.ts", "host.ts", "index.ts",
-      "journal.ts", "meta.json", "module.json", "operations.ts", "package.json", "registration.ts", "runtime.ts",
+      "journal.ts", "meta.json", "module.json", "operations.ts", "package.json", "patches/provider-kit-0.3.0.patch", "registration.ts", "runtime.ts",
       "schema.ts", "test-entry.ts", "test.ts", "tsconfig.json"],
     artifacts: ["runtime.js", "test.js", "adapter/resources/chrona-tools.mjs", "adapter/resources/browser-tools.mjs", "THIRD-PARTY-NOTICES.txt"],
     build: { commands: ["bun build.ts"], toolchain: `Bun ${Bun.version}`, target: "bun" } });

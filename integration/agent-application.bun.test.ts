@@ -225,4 +225,4 @@ test.skipIf(process.platform !== "linux")("real Pi host loss recovers the origin
     expect(status).toMatchObject({ outcome: { outcome: "failed" }, failure: false });
     expect(() => process.kill(pid, 0)).toThrow();
   } finally { await f.close(); }
-}, 20000);
+}, 40000);

@@ -37,7 +37,7 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
     expect(await relay("inspect", { providerId: "pi", query: "models", version: 1 })).toMatchObject({ query: "models", version: 1,
       data: { nextCursor: null, models: [{ id: "fixture/reasoning", effort: { options: ["low", "high"], default: "low" } }] },
     });
-    const request = { providerId: "pi", prompt: "Module-owned explicit prompt stream-fixture", lane: "background" };
+    const request = { providerId: "pi", prompt: "Module-owned explicit prompt stream-fixture arguments-fixture", lane: "background" };
     expect(await relay("run", { ...request, cwd: "/host" }, "forged-path")).toMatchObject({ error: "invalid" });
     const first = (await relay("run", request, "first")) as { runId: string; contextId: string };
     expect(first).toMatchObject({ status: "queued", active: true });
@@ -108,6 +108,7 @@ test("[PI-018] [PI-022] SDK Agent contexts preserve ownership, selected tools, s
       { id: `${messageId}:1`, messageId, at, kind: "tool", tool: "tool_batch", callId, args: "{}" },
       expect.objectContaining({ kind: "result", tool: "tool_batch", text: "batch output", callId, batchDetails: details }),
       expect.objectContaining({ id: running.runId, kind: "text", partial: true, text: "Visible partial reply" }),
+      expect.objectContaining({ id: running.runId, kind: 'tool', partial: true, toolPhase: 'generating', callId: 'draft-call', args: '{"path":"sample.ts"}' }),
     ]);
     expect(textPage.transcript.at(-1)).not.toHaveProperty("messageId");
     for (const privateText of [f.ports.dataDir, "private reasoning", "private user prompt"]) expect(JSON.stringify(textPage)).not.toContain(privateText);

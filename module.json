@@ -13,7 +13,6 @@
   "tools": [
     {
       "name": "health",
-      "contract": "provider",
       "description": "Pi health: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -59,11 +58,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "start",
-      "contract": "provider",
       "description": "Pi start: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -255,11 +254,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "status",
-      "contract": "provider",
       "description": "Pi status: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -373,11 +372,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "inject",
-      "contract": "provider",
       "description": "Pi inject: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -430,11 +429,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "abort",
-      "contract": "provider",
       "description": "Pi abort: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -464,11 +463,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "release",
-      "contract": "provider",
       "description": "Pi release: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -498,11 +497,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "transcript",
-      "contract": "provider",
       "description": "Pi transcript: kernel-bound provider endpoint",
       "output": {
         "anyOf": [
@@ -599,6 +598,22 @@
                     },
                     "args": {
                       "type": "string"
+                    },
+                    "partial": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "argumentChars": {
+                      "type": "integer"
+                    },
+                    "toolPhase": {
+                      "type": "string",
+                      "enum": [
+                        "generating",
+                        "ready",
+                        "executing",
+                        "interrupted"
+                      ]
                     },
                     "output": {
                       "type": "string"
@@ -831,6 +846,22 @@
                         "args": {
                           "type": "string"
                         },
+                        "partial": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "argumentChars": {
+                          "type": "integer"
+                        },
+                        "toolPhase": {
+                          "type": "string",
+                          "enum": [
+                            "generating",
+                            "ready",
+                            "executing",
+                            "interrupted"
+                          ]
+                        },
                         "output": {
                           "type": "string"
                         },
@@ -1039,11 +1070,11 @@
       ],
       "idempotent": false,
       "readOnly": true,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "inspect",
-      "contract": "provider",
       "description": "Pi inspect: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -1098,11 +1129,11 @@
       ],
       "idempotent": false,
       "readOnly": true,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "worktree",
-      "contract": "provider",
       "description": "创建已确认 HEAD 的独立工作树，仅限 Chat",
       "output": {
         "type": "object",
@@ -1149,11 +1180,11 @@
         "modules"
       ],
       "idempotent": true,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "native",
-      "contract": "provider",
       "description": "Pi native: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -1190,11 +1221,11 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "complete",
-      "contract": "provider",
       "description": "Pi complete: kernel-bound provider endpoint",
       "output": {
         "type": "object",
@@ -1255,7 +1286,8 @@
         "kernel"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "contract": "provider"
     },
     {
       "name": "settings",
