@@ -381,6 +381,13 @@ test("[CHAT-086] [CHAT-087] [PI-027] Pi exposes a provider-scoped workspace and 
     expect(REGISTRATION.inspections).toContainEqual({ query: "workspace", version: 1, scope: "provider" });
     expect(manifest().tools.find(tool => tool.name === "worktree")).toMatchObject({ visibility: ["modules"], agentTool: false, agentCallable: false, idempotent: true });
     const query = { query: "workspace", version: 1, configurationRevision: f.request.configurationRevision, args: { path: root, action: "list" } };
+    const token = 'a'.repeat(64);
+    const offered = await f.application.handle('inspect', { ...query, query:'preview', version:3, args:{path:join(root,'README'),action:'stat',token} }, kernel);
+    const preview = await fetch('http://127.0.0.1:' + offered.data.port + '/file', {headers:{ authorization:'Bearer ' + token }});
+    expect(await preview.json()).toMatchObject({kind:'text',text:'base\n'});
+    const bound = { ...query, version: 2, args: { ...query.args, locality: 'local', hostId: 'local' } };
+    expect(await f.application.handle('inspect', bound, kernel)).toMatchObject({ version: 2, data: { truncated: false } });
+    await expect(f.application.handle('inspect', { ...bound, args: { ...bound.args, hostId: 'other' } }, kernel)).rejects.toThrow();
     expect(await f.application.handle("inspect", query, kernel)).toEqual({ query: "workspace", version: 1, data: { entries: [{ name: "README", kind: "file" }], truncated: false } });
     await expect(f.application.handle("inspect", { ...query, operationId: "unrelated" }, kernel)).rejects.toMatchObject({ code: "invalid" });
     const input = { providerId: "pi", path: root, base, requestKey: "local-worktree" };

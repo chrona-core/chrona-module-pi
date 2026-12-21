@@ -11,7 +11,8 @@ export const REGISTRATION = agentProviderRegisterInput.parse({
   inspections: [{ query: "models", version: 1, scope: "provider" },
     { query: "environment", version: 1, scope: "provider" }, { query: "directories", version: 1, scope: "provider" }, { query: "file", version: 1, scope: "provider" },
     { query: "preview", version: 1, scope: "provider" }, { query: "preview", version: 2, scope: "provider" },
-    { query: "workspace", version: 1, scope: "provider" },
+    { query: "preview", version: 3, scope: "provider" },
+    { query: "workspace", version: 1, scope: "provider" }, { query: "workspace", version: 2, scope: "provider" },
     { query: "context", version: 1, scope: "run" }, { query: "commands", version: 1, scope: "run" }, { query: "template", version: 1, scope: "run" }],
   configuration: { tool: "settings" },
 });

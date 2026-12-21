@@ -38,11 +38,11 @@
     },
     {
       "path": "runtime.js",
-      "sha256": "45a1e42084cf9b030872e623e350e9be7b8282b9c8212d93e9bc20b1b7ff84e8"
+      "sha256": "ec46ca5979bd5cfb7287ece3ae9cc6f9291c7298dbfc1550075416af5482e491"
     },
     {
       "path": "test.js",
-      "sha256": "8ab6cec76d8f45860099ed329d3fe30d4d3deb0738a3beea4ac641bab9138bd7"
+      "sha256": "5b1b1c2aa8500803bbfd09e866e12e9db1debc06f8bcf7254ab5fb423fb6d8a7"
     },
     {
       "path": "THIRD-PARTY-NOTICES.txt",

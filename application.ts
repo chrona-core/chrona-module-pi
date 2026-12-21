@@ -154,8 +154,11 @@ export function createPiApplication({ data, options, createProvider, call }: App
     return build;
   }
   async function query({ query, version, operationId, configurationRevision, args }: z.infer<typeof providerInspectInput>) {
-    if (query === "workspace" && version === 1 && !operationId) {
-      const input = workspaceArgs.parse(args);
+    if (query === "workspace" && (version === 1 || version === 2) && !operationId) {
+      const { locality, hostId, ...target } = args;
+      if (version === 2 && (locality !== 'local' || hostId !== 'local' || target.action !== 'list'))
+        throw new PiError('conflict', 'Workspace host changed');
+      const input = workspaceArgs.parse(version === 2 ? target : args);
       const snapshot = await configuration.snapshot(configurationRevision);
       try { return { query, version, data: await inspectWorkspace(await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()), input) }; }
       catch (error) {
@@ -175,14 +178,20 @@ export function createPiApplication({ data, options, createProvider, call }: App
       z.strictObject({}).parse(args);
       return { query, version, data: providerContextV1.parse(await operations.contextUsage(operationId)) };
     }
-    if (query === "preview" && (version === 1 || version === 2) && !operationId) {
+    if (query === "preview" && [1, 2, 3].includes(version) && !operationId) {
       const data = await previews.inspect(version, args, async (input, signal) => {
         const snapshot = await configuration.snapshot(configurationRevision);
         const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
           if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
           throw error;
         });
-        return readPreview(browser, input, signal);
+        const response = await readPreview(browser, input, signal);
+        if (version !== 3 || input.action !== 'stat' || !response.ok) return response;
+        const entry = await response.json();
+        if (entry.kind !== 'text' || entry.size > 32768) return Response.json(entry);
+        const content = await readPreview(browser, { ...input, action: 'content', revision: entry.revision }, signal);
+        if (!content.ok) return content;
+        return Response.json({ ...entry, text: await content.text() });
       });
       return { query, version, data };
     }
