@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { spawnSupervised } from "@chrona-org/provider-kit/process";
-import { createPiOperations } from "../operations";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
 
 test.skipIf(process.platform !== "linux")("original host proof recovers uncertain operation without another launch", async () => {
   const root = await mkdtemp("/tmp/chrona-agent-host-test-");
@@ -39,7 +39,7 @@ test.skipIf(process.platform !== "linux")("killed Pi host and its actual Provide
   process.env.CHRONA_HOST_STOP_RECEIPT = join(root, ".host-stops", generation + ".json");
   await mkdir(join(root, ".host-stops"), { mode: 0o700 });
   const request = { operationId: "killed", runId: "killed", token: "fixture", lane: "foreground", cwd: root, sessionDir: root, sessionId: null, callbacks: crypto.randomUUID(), prompt: "fixture", systemPrompt: "", resources: "minimal", deadline: null };
-  const source = `import {createPiOperations} from ${JSON.stringify(join(import.meta.dir, "../operations.ts"))};
+  const source = `import {createPiOperations} from ${JSON.stringify(Bun.resolveSync("@chrona-org/provider-kit/drivers/pi/operations", import.meta.dir))};
 import {spawnSupervised} from ${JSON.stringify(join(import.meta.dir, "../../Chrona/packages/process/src/index.ts"))};
 const provider={name:"fixture",start(){const task=spawnSupervised(process.execPath,["-e","setInterval(()=>{},1000)"]); return {done:task.exited.then(()=>new Promise(()=>{})),async abort(){task.stop()},async inject(){}}}};
 await createPiOperations(${JSON.stringify(root)},async request=>({provider,input:{...request,deadline:null}})).start(${JSON.stringify(request)});

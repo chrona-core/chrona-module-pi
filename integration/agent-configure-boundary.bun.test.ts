@@ -87,12 +87,12 @@ test("[PI-007] [KERNEL-226] online reload preserves queued launches and context 
       const generation = { baseline: current.generation.baseline, revision: current.generation.last.revision,
         change: { name: "pi", settings: { profile, model, thinking: "low" } } };
       const preview = (await callSync(f.ports, owner(f), "modules.compatibility", { generation })).output as { generation: { planId: string } };
-      const registrations = () => f.ports.db.moduleRun.count({ where: { moduleId: f.module.id, triggerId: "register", exitCode: 0 } });
-      const before = await registrations();
+      const before = f.registrationState();
       await callSync(f.ports, owner(f), "modules.switch", { generation, planId: preview.generation.planId }, { key: crypto.randomUUID() });
-      for (let i = 0; i < 150 && await registrations() === before; i++) await Bun.sleep(20);
-      expect(await registrations()).toBe(before + 1);
-      return (await callSync(f.ports, owner(f), "pi.configure", {})).output as { revision: string };
+      const registered = await f.waitForRegistration(before);
+      const configured = (await callSync(f.ports, owner(f), "pi.configure", {})).output as { revision: string };
+      expect(registered.declaration).toMatchObject({ configuration: { revision: configured.revision } });
+      return configured;
     };
     const old = await configure(oldProfile, "fake/old");
     const request = { providerId: "pi", prompt: "Offline pinned settings", lane: "background" };

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeJournal } from "./journal";
+import { writeJournal } from "@chrona-org/provider-kit/drivers/pi/journal";
 
 test("writeJournal admits one exclusive claim and durably replaces it with the full outcome", async () => {
   const data = await mkdtemp(join(tmpdir(), "chrona-pi-journal-"));

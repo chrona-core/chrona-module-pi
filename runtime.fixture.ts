@@ -16,7 +16,7 @@ const model = (id: string) => ({ id, label: id, effort: null });
 const firstPage = (selected: string) => [selected, ...Array.from({ length: 18 }, (_, index) => `page:one-${String(index).padStart(2, "0")}`), "page:two"].map(model);
 const data = process.env.CHRONA_DATA!, scenario = process.argv[2]!;
 class ModelError extends Error { constructor(readonly code: string, message: string) { super(message); } }
-mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependencies: { web: "web-module-id" }, async call(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; } },
+mock.module("chrona", () => ({ ModelError, async applicationCall(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; },
   on(name: string, callback: typeof tool & typeof register) { if (name === "tool") tool = callback; if (name === "register") register = callback; }, onDisconnect(callback: () => void) { disconnect = callback; },
 }));
 mock.module("@chrona-org/provider-kit/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],

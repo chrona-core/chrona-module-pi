@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { callSync, kernelOrigin, enqueueCall } from "../../Chrona/packages/kernel/src/modules/module-calls";
 import { registerLocalRuntime, runtimeCall, startLocalProvider } from "../../Chrona/packages/kernel/src/execution/local-runtime";
-import { createPiOperations } from "../operations";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
 import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
 import { type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { retainProviderCallbacks } from "../../Chrona/packages/kernel/src/agent/local-provider";

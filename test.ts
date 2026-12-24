@@ -1,8 +1,8 @@
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createPiOperations } from "./operations";
-import { REGISTRATION } from "./application";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
+import { REGISTRATION } from "./registration";
 import type { ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 
 // Shipped author test: fake providers only, no account, network or model required.

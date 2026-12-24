@@ -1,6 +1,6 @@
 import { agentProviderRegisterInput } from "@chrona-org/provider-kit/contracts";
 import type { createConfiguration } from "./configuration";
-import { PiError } from "./operations";
+import { PiError } from "@chrona-org/provider-kit/drivers/pi/operations";
 import { createRegistrationManager } from "@chrona-org/provider-kit/shell/registration";
 import { modernPi } from "@chrona-org/provider-kit/drivers/pi/adapter/pi-resources";
 

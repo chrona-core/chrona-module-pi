@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProviderAdapter } from "@chrona-org/provider-kit/contracts";
-import { createPiOperations } from "./operations";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
 import { completionInput, toolSchemas } from "./schema";
-import { writeJournal } from "./journal";
+import { writeJournal } from "@chrona-org/provider-kit/drivers/pi/journal";
 
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });

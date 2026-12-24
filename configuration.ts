@@ -8,7 +8,7 @@ import { isAbsolute, join, normalize, resolve } from "node:path";
 import { z } from "zod";
 import { THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
 import type { PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
-import { writeJournal } from "./journal";
+import { writeJournal } from "@chrona-org/provider-kit/drivers/pi/journal";
 
 export { modelSchema, THINKING_LEVELS };
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
@@ -38,7 +38,6 @@ export function launchConfiguration(snapshot: ConfigurationSnapshot, overrides: 
   return { revision: hash({ configurationRevision: snapshot.revision, effective: selected }), configurationRevision: snapshot.revision, effective: selected };
 }
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const canonical = (config: Configuration): Configuration => ({ ...(config.profile ? { profile: config.profile } : {}), ...(config.model ? { model: config.model } : {}), ...(config.thinking ? { thinking: config.thinking } : {}) });
 const invalid = (message: string) => Object.assign(new Error(message), { code: "invalid" });
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -145,7 +144,7 @@ async function discoverModels(effective: z.infer<typeof effectiveSchema>, option
 
 /**
  * Runtime must enforce owner authorization before configure/models. No privileged callback is used here.
- * config/form REPLACE all overrides; empty form fields and clear:true restore inheritance.
+ * Applying the generation replaces overrides. Empty form fields restore inheritance.
  * configure returns only the safe public view. snapshot adds private adapter options, for runtime use only.
  * revision hashes canonical overrides plus effective profile/model/thinking (including source labels).
  * Profile resources remain owned by Pi; this service never changes profile files or starts a process.
@@ -158,16 +157,17 @@ export function createConfiguration(data: string, hostOptions: PiProviderOptions
     const parsed = configurationSchema.safeParse(fields);
     if (!parsed.success) throw invalid("Pi 设置无效，请检查目录、模型和思考强度。");
     if (parsed.data.profile && !await canonicalDirectory(parsed.data.profile)) throw invalid("配置目录必须是已存在的规范绝对目录，不能使用符号链接。");
-    return canonical(parsed.data);
+    return parsed.data;
   }
   async function apply(values: Record<string, unknown>) {
     config = await validate(values);
   }
   async function view(): Promise<ConfigurationView> {
-    const effective = await effectiveConfiguration(config, host);
+    const current = config;
+    const effective = await effectiveConfiguration(current, host);
     const { warnings: _warnings, ...identity } = effective;
-    return { config, effective, revision: hash({ config, effective: identity }),
-      form: { profile: config.profile ?? "", model: config.model ?? "", thinking: config.thinking ?? "" } };
+    return { config: current, effective, revision: hash({ config: current, effective: identity }),
+      form: { profile: current.profile ?? "", model: current.model ?? "", thinking: current.thinking ?? "" } };
   }
   async function archived(revision: string): Promise<ConfigurationView> {
     if (!/^[a-f0-9]{64}$/.test(revision)) throw invalid("Pi 配置版本无效。");
@@ -201,6 +201,6 @@ export function createConfiguration(data: string, hostOptions: PiProviderOptions
     if (current.effective.thinking) options.thinking = current.effective.thinking;
     return { ...current, options };
   }
-  return { apply, validate, view, models: async () => discoverModels((await view()).effective, host), snapshot, archive,
+  return { apply, validate, view, models: async (current?: ConfigurationView) => discoverModels((current ?? await view()).effective, host), snapshot, archive,
     expectedVersion: host.expectedVersion ?? "1.5.2" };
 }

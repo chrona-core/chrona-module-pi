@@ -7,14 +7,14 @@ import { fileReadArgs, readBoundedFile } from "@chrona-org/provider-kit/transpor
 import { piSessionCommands } from '@chrona-org/provider-kit/drivers/pi/adapter/pi-provider';
 import { createPreviewBridge, readPreview } from "@chrona-org/provider-kit/transport/preview-bridge";
 import { directoryArgs } from "@chrona-org/provider-kit/transport/remote-protocol";
-import { ProviderError } from "@chrona-org/provider-kit/shell/operations";
+import { ProviderError, runtimeBridge } from "@chrona-org/provider-kit";
 import { z } from "zod";
-import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, runtimeStartSchema, runtimeEventSchema, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona-org/provider-kit/contracts";
+import { agentHookContribution, providerContextV1, providerInspectInput, providerAnswerSchema, type RuntimeStart, type RuntimeEvent, type ProviderRunInput, type ProviderAdapter } from "@chrona-org/provider-kit/contracts";
 import { piModelCatalogPage, readPiModelCatalog, readPiTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES, piCompletionUnavailable, piLaunchConfig, type PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
-import { createPiOperations, PiError } from "./operations";
-import type { PrepareCompletion } from "./completions";
+import { createPiOperations, PiError } from "@chrona-org/provider-kit/drivers/pi/operations";
+import type { PrepareCompletion } from "@chrona-org/provider-kit/drivers/pi/completions";
 import { toolSchemas, isTool, runOptionsSchema, type ToolName } from "./schema";
 import { createPiToolProgress, projectPiSubagents } from "@chrona-org/provider-kit/drivers/pi/adapter/subagent-transcript";
 
@@ -46,13 +46,11 @@ export function createPiApplication({ data, options, createProvider, call }: App
   const worktree = createWorktreeTool(join(data, "worktrees.sqlite"));
   const configuration = createConfiguration(data, options);
   const registration = createRegistration(configuration, call);
-  async function event(callbackId: string, value: RuntimeEvent) {
-    return call("runtime-callback.event", { callbackId, event: runtimeEventSchema.parse(value) });
-  }
+  const { event } = runtimeBridge(call);
   const liveTools = new Map<string, ReturnType<typeof createPiToolProgress>>();
   const transcriptKey = ({ sessionDir, runId }: { sessionDir: string; runId: string }) => JSON.stringify([sessionDir, runId]);
-  function runInput(raw: unknown, tools: ReturnType<typeof createPiToolProgress>): ProviderRunInput {
-    const { operationId: _id, configurationRevision: _revision, callbacks, deadline, ...request } = runtimeStartSchema.parse(raw);
+  function runInput(raw: RuntimeStart, tools: ReturnType<typeof createPiToolProgress>): ProviderRunInput {
+    const { operationId: _id, configurationRevision: _revision, callbacks, deadline, ...request } = raw;
     if (!callbacks) throw new PiError("forbidden", "Pi start requires kernel-bound callbacks");
     return { ...request, token: request.token ?? "", deadline: deadline === null ? null : new Date(deadline),
       async beforeAgentStart() {
@@ -76,7 +74,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
         async resources(value) { await event(callbacks, { kind: "resources", value }); },
         async question(value, signal) {
           const requestId = randomUUID();
-          const abort = () => { void event(callbacks, { kind: "interrupt", requestId }).catch(() => {}); };
+          const abort = () => { void event(callbacks, { kind: "interrupt", requestId }).catch(error =>
+            console.error(JSON.stringify({ component: "pi", event: "interaction_interrupt_failed", error: publicError(error).message }))); };
           signal.addEventListener("abort", abort, { once: true });
           try {
             const answer = event(callbacks, { kind: "question", requestId, value });
@@ -156,6 +155,12 @@ export function createPiApplication({ data, options, createProvider, call }: App
     catalogBuilds.set(revision, build);
     return build;
   }
+  function browseLocalDirectories(snapshot: ConfigurationSnapshot) {
+    return createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
+      if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
+      throw error;
+    });
+  }
   async function query({ query, version, operationId, configurationRevision, args }: z.infer<typeof providerInspectInput>) {
     if (query === "workspace" && (version === 1 || version === 2) && !operationId) {
       const { locality, hostId, ...target } = args;
@@ -188,10 +193,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (query === "preview" && [1, 2, 3].includes(version) && !operationId) {
       const data = await previews.inspect(version, args, async (input, signal) => {
         const snapshot = await configuration.snapshot(configurationRevision);
-        const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
-          if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
-          throw error;
-        });
+        const browser = await browseLocalDirectories(snapshot);
         const response = await readPreview(browser, input, signal);
         if (version !== 3 || input.action !== 'stat' || !response.ok) return response;
         const entry = await response.json();
@@ -215,10 +217,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if ((query === "environment" || query === "directories") && version === 1 && !operationId) {
       const snapshot = await configuration.snapshot(configurationRevision);
       try {
-        const browser = await createDirectoryBrowser(snapshot.options.workspaceRoot ?? homedir()).catch((error: unknown) => {
-          if (error instanceof ProviderError && error.code === "not_found") return createDirectoryBrowser(homedir());
-          throw error;
-        });
+        const browser = await browseLocalDirectories(snapshot);
         if (query === "directories") {
           const { path, includeHidden } = directoryArgs.parse(args);
           return { query, version, data: await browser.list(path, includeHidden) };
@@ -268,8 +267,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (name === "settings") {
       const configured = await configuration.view();
       if ("action" in args && args.action === "validate" && "values" in args) await configuration.validate({ ...configured.form, ...args.values });
-      const models = await configuration.models();
-      result = { version: 1, banners: [{ tone: "info", text: `配置目录来源 ${configured.effective.profileSource} · Pi CLI ${models.executable}` }, ...[...new Set([...configured.effective.warnings, ...models.warnings])].map(text => ({ tone: "warning", text }))],
+      const models = await configuration.models(configured);
+      result = { version: 1, banners: [{ tone: "info", text: `配置目录来源 ${configured.effective.profileSource} · Pi CLI ${models.executable}` }, ...models.warnings.map(text => ({ tone: "warning", text }))],
         sections: [{ id: "pi", title: "Pi 本地配置", fields: [
           { key: "profile", kind: "string", label: "配置目录", monospace: true, placeholder: configured.effective.profile },
           { key: "model", kind: "select", label: "默认模型", allowCustom: true, options: models.options, placeholder: configured.effective.model ?? undefined },

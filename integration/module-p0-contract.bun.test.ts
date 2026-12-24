@@ -21,9 +21,9 @@ import { secrets } from "../../Chrona/packages/kernel/src/system/secrets";
 
 
 
-import { createPiOperations } from "../operations";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
 import { createBrowsers } from "../browser";
-import { currentHostGeneration, hostStopped } from "../host-recovery";
+import { currentHostGeneration, hostStopped } from "@chrona-org/provider-kit/drivers/pi/host-recovery";
 
 describe("ordinary Pi browser discovery", () => {
   const cleanups: string[] = [];

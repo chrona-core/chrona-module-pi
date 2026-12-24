@@ -1,22 +1,17 @@
-import { chrona, on, onDisconnect, ModelError, type CallTarget } from "chrona";
+import { applicationCall, on, onDisconnect, ModelError } from "chrona";
 import { createPiDriver } from "@chrona-org/provider-kit/drivers/pi";
 import { createPiApplication, publicError } from "./application";
 import { createBrowsers } from "./browser";
 import { storage } from "chrona/storage";
 import { piOptions } from "./host";
 
-function target(value: string): CallTarget {
-  if (/^(agent|runtime-callback|tool-delegation)\./.test(value)) return value as CallTarget;
-  const boundary = value.indexOf("."), moduleId = chrona.dependencies[value.slice(0, boundary)];
-  if (!moduleId) throw new Error("Pi application dependency unavailable");
-  return { moduleId, tool: value.slice(boundary + 1) };
-}
 const sessions = createPiDriver();
 let application: ReturnType<typeof createPiApplication> | undefined;
 function instance(params: Record<string, unknown>) {
+  if (application) return application;
   const data = storage.resource("provider", "tree");
-  return application ??= createPiApplication({ data, options: { ...piOptions(data, params), browsers: createBrowsers({ configured: process.env.CHRONA_STEWARD_BROWSER }) },
-    createProvider: sessions.createProvider, call: (value, args) => chrona.call(target(value), args),
+  return application = createPiApplication({ data, options: { ...piOptions(data, params), browsers: createBrowsers({ configured: process.env.CHRONA_STEWARD_BROWSER }) },
+    createProvider: sessions.createProvider, call: applicationCall,
   });
 }
 on("register", ({ params }) => {

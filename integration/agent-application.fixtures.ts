@@ -16,15 +16,6 @@ import type { Prisma } from "@chrona/db";
 import type { StewardPorts } from "../../Chrona/packages/kernel/src/ports";
 import "../../Chrona/packages/kernel/src/modules/module-effects";
 
-async function activatedPiRegistration(ports: StewardPorts, workspaceId: string, moduleId: string, hash: string, before: number) {
-  for (let i = 0; i < 150; i++) {
-    const complete = await ports.db.moduleRun.count({ where: { moduleId, hash, triggerId: "register", exitCode: 0 } });
-    if (complete > before) return ports.db.agentProvider.findFirstOrThrow({ where: { workspaceId, id: "pi", moduleId, hash } });
-    await Bun.sleep(20);
-  }
-  throw new Error("Pi did not register after generation activation");
-}
-
 export async function agentFixture() {
   const root = await mkdtemp("/tmp/chrona-agent-app-"), dataDir = join(root, "data"), resources = join(root, "external");
   let cleanup = () => rm(root, { recursive: true, force: true });
@@ -96,6 +87,17 @@ process.stdin.on('end',()=>process.exit(0));}
   await db.moduleVersion.create({ data: { moduleId: module.id, hash: release.hash, source: "external", manifest: release.manifest, status: "approved", intent: {}, report: {} } });
   const context = moduleContext(ports, workspace.id);
   const supervisor = moduleSupervisor(ports);
+  const registrationState = () => supervisor.registration(module.id, release.hash);
+  async function waitForRegistration(before: ReturnType<typeof registrationState>) {
+    for (let i = 0; i < 150; i++) {
+      const current = registrationState();
+      if (current.state === "ready" && current.at !== before.at) {
+        return db.agentProvider.findFirstOrThrow({ where: { workspaceId: workspace.id, id: "pi", moduleId: module.id, hash: release.hash } });
+      }
+      await Bun.sleep(20);
+    }
+    throw new Error(`Pi did not register after generation activation: ${JSON.stringify(registrationState())}`);
+  }
   async function selectSettings(overrides: Record<string, string> = {}, kernel = {}) {
     const settings = { command, profile, expectedVersion: "1.5.0", workspaceRoot: join(dataDir, "sessions"), ...overrides };
     const rows = await db.module.findMany({ where: { workspaceId: workspace.id, activeHash: { not: null } } });
@@ -106,11 +108,11 @@ process.stdin.on('end',()=>process.exit(0));}
       "export const moduleConfig = " + JSON.stringify(name === "pi" ? { settings } : {}) + ";"]));
     sources["chrona.config.ts"] = "export const systemConfig = {modules:managedModules(),kernel:" + JSON.stringify(kernel) + "};";
     const target = await buildGeneration(context, { sources, managed }, lock);
-    const before = await db.moduleRun.count({ where: { moduleId: module.id, triggerId: "register", exitCode: 0 } });
-    if (before) await supervisor.stop();
+    const before = registrationState();
+    if (before.state === "ready") await supervisor.stop();
     await activateGeneration(context, target.id);
     await supervisor.start();
-    return activatedPiRegistration(ports, workspace.id, module.id, release.hash, before);
+    return waitForRegistration(before);
   }
   const registration = await selectSettings();
   module.activeHash = release.hash;
@@ -121,6 +123,6 @@ process.stdin.on('end',()=>process.exit(0));}
   await db.run.create({ data: { id: "agent-run", workspaceId: workspace.id, sessionId: owner.id, lane: "foreground", trigger: "message", status: "running", provider: "pi", tokenHash: createHash("sha256").update(token).digest("hex"), cwd, prompt: "", deadlineAt: until, leaseUntil: until } });
   const { id: providerId, moduleId, hash, revision, declaration } = registration;
   await db.agentRunProvider.create({ data: { runId: "agent-run", providerId, moduleId, hash, revision, declaration: declaration as Prisma.InputJsonValue, providerOptions: {}, kind: "conversation" } });
-  return { root, ports, module, registration, selectSettings, workspaceId: workspace.id, input: { runId: "agent-run", token, lane: "foreground" as const, cwd, sessionDir: join(cwd, ".sessions"), sessionId: null, prompt: "private-agent-prompt", systemPrompt: "", resources: "minimal" as const, deadline: until }, close: cleanup };
+  return { root, ports, module, registration, selectSettings, registrationState, waitForRegistration, workspaceId: workspace.id, input: { runId: "agent-run", token, lane: "foreground" as const, cwd, sessionDir: join(cwd, ".sessions"), sessionId: null, prompt: "private-agent-prompt", systemPrompt: "", resources: "minimal" as const, deadline: until }, close: cleanup };
   } catch (error) { await cleanup(); throw error; }
 }

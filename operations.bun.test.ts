@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runtimeStartSchema, type ProviderAdapter, type ProviderRunInput } from "@chrona-org/provider-kit/contracts";
-import { createPiOperations } from "./operations";
+import { createPiOperations } from "@chrona-org/provider-kit/drivers/pi/operations";
 import { completionInput } from "./schema";
 
 const directories: string[] = [];
