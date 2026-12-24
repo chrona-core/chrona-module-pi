@@ -8,11 +8,11 @@ import type { AgentDriver } from "@chrona-org/provider-kit/driver";
 import { createDirectoryBrowser } from "@chrona-org/provider-kit/transport/directories";
 import { createRemoteClient } from "@chrona-org/provider-kit/transport/remote-client";
 import { createRemoteDaemon } from "@chrona-org/provider-kit/transport/remote-daemon";
-import { manifest } from "./build";
+import manifest from "../release/pi/module.json";
 import { createConfiguration } from "./configuration";
 import { createRegistration, REGISTRATION } from "./registration";
 
-test("agent.register advertises only archived revisions in the order settings are saved", async () => {
+test("agent.register advertises only archived revisions in generation registration order", async () => {
   const data = await mkdtemp(join(tmpdir(), "chrona-pi-registration-"));
   const first = Promise.withResolvers<void>(), acknowledge = Promise.withResolvers<void>();
   const registered: ReturnType<typeof agentProviderRegisterInput.parse>[] = [];
@@ -36,18 +36,18 @@ test("agent.register advertises only archived revisions in the order settings ar
       }
       return {};
     });
-    const saveFirst = registration.configure({ config: { model: "fixture/first" } });
+    const saveFirst = registration.activate({ model: "fixture/first" });
     saves = [saveFirst];
     await Promise.race([first.promise, saveFirst]);
-    const saveSecond = registration.configure({ config: { model: "fixture/second" } });
+    const saveSecond = registration.activate({ model: "fixture/second" });
     saves.push(saveSecond);
-    expect((await configuration.configure({ view: true })).config).toEqual({ model: "fixture/first" });
+    expect((await configuration.view()).config).toEqual({ model: "fixture/first" });
     expect(registered).toHaveLength(1);
     acknowledge.resolve();
     const revisions = (await Promise.all([saveFirst, saveSecond])).map(saved => saved.revision);
     expect(revisions[0]).not.toBe(revisions[1]);
     expect(registered).toEqual(revisions.map(revision => ({ ...REGISTRATION, configuration: { tool: "settings", revision } })));
-    const tools = new Map(manifest().tools.map(tool => [tool.name, tool]));
+    const tools = new Map(manifest.tools.map(tool => [tool.name, tool]));
     for (const endpoint of Object.values(REGISTRATION.endpoints)) expect(tools.get(endpoint)?.visibility).toEqual(["kernel"]);
     expect(tools.get("settings")?.visibility).toEqual(["owner"]);
   } finally {
@@ -100,7 +100,7 @@ test("remote Pi health maps availability and directory policy to its supported c
           preconnect() { throw new Error("Unexpected preconnect"); },
         });
         const client = createRemoteClient("http://fixture.invalid", token, transport);
-        expect(await client.health()).toEqual({ ...health, drivers: [{
+        expect(await client.health()).toEqual({ ...health, workspaceVersion: 1, drivers: [{
           driver: "pi", label: "Pi", available, capabilities, workspaceRoot: health.workspaceRoot,
           directoryPolicy: restricted ? { mode: "restricted", allowedRoots: [health.workspaceRoot] } : { mode: "unrestricted", allowedRoots: [] },
         }] });

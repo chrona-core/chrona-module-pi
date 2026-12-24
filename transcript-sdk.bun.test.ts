@@ -42,11 +42,10 @@ test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projectio
       return record;
     });
     await writeFile(join(sessions, "fixture.jsonl"), records.join(""));
-    await writeFile(join(data, "pi-host.json"), JSON.stringify({ agentDir: profile, chronaExtension: "/fixture/bridge", agentUrl: "http://fixture.invalid" }), { mode: 0o600 });
     const sdk = join(import.meta.dir, "../Chrona/packages/app-sdk");
     child = Bun.spawn([process.execPath, "--no-install", "--preload", join(sdk, "chrona-sdk-loader.ts"), join(import.meta.dir, "transcript-sdk.fixture.ts")], {
       cwd: import.meta.dir, stdin: "ignore", stdout: "pipe", stderr: "pipe",
-      env: { ...process.env, CHRONA_SDK: sdk, CHRONA_IPC_ENDPOINT: channel.endpoint, CHRONA_IPC_TOKEN: channel.token, CHRONA_DATA: data,
+      env: { ...process.env, CHRONA_SDK: sdk, CHRONA_IPC_ENDPOINT: channel.endpoint, CHRONA_IPC_TOKEN: channel.token, CHRONA_DATA: data, CHRONA_RESOURCES: JSON.stringify({ provider: { kind: "tree", area: "data" } }),
         CHRONA_MODULE_BINDINGS: JSON.stringify({ web: "web-fixture" }) },
     });
     const event = (id: string, args: Record<string, unknown>): ModuleEvent => ({ now, params: {}, bindings: { web: "web-fixture" }, trigger: { kind: "tool", id, firedAt: now, args, caller: { kind: "kernel" } } });
@@ -55,7 +54,7 @@ test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projectio
       expect(moduleEventReplySchema.safeParse(reply).success).toBe(true);
       return reply;
     }
-    const activation = await channel.send({ now, params: {}, bindings: { web: "web-fixture" }, trigger: { kind: "activated", id: "activated", firedAt: now } }, 5000);
+    const activation = await channel.send({ now, params: { profile }, bindings: { web: "web-fixture" }, trigger: { kind: "register", id: "register", firedAt: now } }, 5000);
     expect(activation).toHaveProperty("result");
     const registration = calls.find(call => call.method === "call" && call.params.target === "agent.register");
     if (!registration || registration.method !== "call") throw new Error("Pi did not register");

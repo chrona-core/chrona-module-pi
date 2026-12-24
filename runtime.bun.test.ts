@@ -6,7 +6,7 @@ for (const scenario of ["source", "invalid"]) test(`${scenario === "source" ? "[
   const data = await mkdtemp("/tmp/chrona-pi-runtime-");
   try {
     const child = Bun.spawn([process.execPath, "run", join(import.meta.dir, "runtime.fixture.ts"), scenario], {
-      env: { ...process.env, CHRONA_DATA: data }, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, CHRONA_DATA: data, CHRONA_RESOURCES: JSON.stringify({ provider: { kind: "tree", area: "data" } }) }, stdout: "pipe", stderr: "pipe",
     });
     const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     expect({ code, stdout, stderr }).toEqual({ code: 0, stdout: "", stderr: "" });

@@ -1,3 +1,4 @@
+import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__testing__/module-release-test-fixture";
 import { selectContextTools } from "../../Chrona/packages/kernel/src/agent/agent-context-tools";
 import { moduleCallbackContractHash } from "../../Chrona/packages/kernel/src/modules/module-tool-contract";
 import { expect, test } from "bun:test";
@@ -17,12 +18,11 @@ async function fixture() {
   runtime.ports.moduleExternalResources = f.ports.moduleExternalResources;
   runtime.ports.moduleSdk = f.ports.moduleSdk;
   const db = f.ports.db;
-  const entry = await db.module.create({ data: { workspaceId: f.workspaceId, name: "execution-test-entry", activeHash: "v1" } });
-  await db.moduleVersion.create({ data: { moduleId: entry.id, hash: "v1", source: "user", status: "approved", intent: {}, report: {},
-    manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: entry.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["modules.list"] }) } });
-  const context = await db.agentContext.create({ data: { workspaceId: f.workspaceId, ownerId: "owner", moduleId: entry.id, hash: "v1" } });
+  const entry = await db.module.create({ data: { workspaceId: f.workspaceId, name: "execution-test-entry" } });
+  const hash = await installTestModuleVersion(f.ports, entry, moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: entry.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["modules.list"] }));
+  const context = await db.agentContext.create({ data: { workspaceId: f.workspaceId, ownerId: "owner", moduleId: entry.id, hash } });
   await db.run.update({ where: { id: f.input.runId }, data: { sessionId: context.id } });
-  const selected = await selectContextTools(runtime.ports, { workspaceId: f.workspaceId, ownerId: "owner", caller: { kind: "module", moduleId: entry.id, hash: "v1" } }, ["modules.list"]);
+  const selected = await selectContextTools(runtime.ports, { workspaceId: f.workspaceId, ownerId: "owner", caller: { kind: "module", moduleId: entry.id, hash } }, ["modules.list"]);
   await db.agentRunAdmission.create({ data: { runId: f.input.runId, moduleId: entry.id, hash: context.hash, targets: selected.entries.map(entry => ({ target: `${entry.module.name}.${entry.tool.name}`, moduleId: entry.module.id, contractHash: moduleCallbackContractHash(entry.tool) })), attachments: [] } });
   return { ...f, runtime, db, entry, async close() { await runtime.stop(); await f.close(); } };
 }

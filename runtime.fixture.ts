@@ -7,7 +7,7 @@ import { piTranscript, piTranscriptPage, PI_TRANSCRIPT_MAX_BYTES } from "@chrona
 import { piModelCatalogPage } from "@chrona-org/provider-kit/drivers/pi/adapter/pi-model-catalog";
 
 type Trigger = { id: string; args: Record<string, unknown>; caller?: { kind: string }; call?: { id: string } };
-let tool!: (value: Trigger) => Promise<{ result: unknown }>, activated!: () => Promise<unknown>, disconnect!: () => void;
+let tool!: (value: Trigger) => Promise<{ result: unknown }>, register!: (event: { params: Record<string, string> }) => Promise<unknown>, disconnect!: () => void;
 const calls: { target: unknown; args: Record<string, unknown> }[] = [], configurations: Record<string, unknown>[] = [], runs: ProviderRunInput[] = [];
 let finish!: (value: { outcome: "finished"; sessionId: null; error: null }) => void, starts = 0;
 let failHealth = false, failCatalog = false;
@@ -17,7 +17,7 @@ const firstPage = (selected: string) => [selected, ...Array.from({ length: 18 },
 const data = process.env.CHRONA_DATA!, scenario = process.argv[2]!;
 class ModelError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 mock.module("chrona", () => ({ ModelError, chrona: { paths: { data }, dependencies: { web: "web-module-id" }, async call(target: unknown, args: Record<string, unknown>) { calls.push({ target, args }); return {}; } },
-  on(name: string, callback: typeof tool & typeof activated) { if (name === "tool") tool = callback; if (name === "activated") activated = callback; }, onDisconnect(callback: () => void) { disconnect = callback; },
+  on(name: string, callback: typeof tool & typeof register) { if (name === "tool") tool = callback; if (name === "register") register = callback; }, onDisconnect(callback: () => void) { disconnect = callback; },
 }));
 mock.module("@chrona-org/provider-kit/drivers/pi/adapter/index", () => ({ piTranscriptPage, readPiTranscript: piTranscript, PI_TRANSCRIPT_MAX_BYTES, PI_MODEL_ENVIRONMENT_KEYS: ["OPENAI_API_KEY"],
   async inspectPiLaunch() { return null; },
@@ -56,16 +56,15 @@ mock.module("@chrona-org/provider-kit/drivers/pi/adapter/index", () => ({ piTran
   },
 }));
 if (scenario === "invalid") {
-  await writeFile(join(data, "pi-host.json"), '{"privateHostValue":');
-  await assert.rejects(import("./runtime.js"), { message: `Pi configuration could not be read: ${join(data, "pi-host.json")}` });
+  await import("./runtime");
+  assert.throws(() => register({ params: { command: "./relative" } }), /absolute/);
   assert.equal(configurations.length, 0);
 } else {
   const profile = join(data, "profile"); await mkdir(profile, { mode: 0o700 });
   await writeFile(join(profile, "settings.json"), JSON.stringify({ defaultProvider: "local", defaultModel: "fixture", defaultThinkingLevel: "high" }));
-  await writeFile(join(data, "pi-host.json"), JSON.stringify({ command: "/fake/pi", agentDir: profile, chronaExtension: "/host/bridge", agentUrl: "http://host/runtime", environment: { OPENAI_API_KEY: "fixture-only-credential", CHRONA_UNSAFE_CARRIER: "must-not-install" } }));
   await import("./runtime");
-  assert.equal(process.env.OPENAI_API_KEY, "fixture-only-credential"); assert.equal(process.env.CHRONA_UNSAFE_CARRIER, undefined);
-  await activated(); assert.equal(calls[0]!.target, "agent.register");
+  const params = { command: "/fake/pi", profile, workspaceRoot: join(data, "workspaces") };
+  await register({ params }); assert.equal(calls[0]!.target, "agent.register");
   for (const id of ["health", "start", "status", "inject", "abort", "release", "native", "transcript", "complete"]) await assert.rejects(tool({ id, args: {}, caller: { kind: "module" }, call: { id: "consumer-call" } }), { code: "forbidden" });
   assert.equal(configurations.length, 0);
   const models = await tool({ id: "models", args: {}, caller: { kind: "owner" }, call: { id: "owner-call" } });
@@ -84,7 +83,8 @@ if (scenario === "invalid") {
   const cursor = `${configurationRevision}:page:two`;
   assert.deepEqual(await kernel("inspect", inspect), { query: "models", version: 1,
     data: { defaultModel: "local/fixture", nextCursor: cursor, models: firstPage("local/fixture") } });
-  const { revision } = (await tool({ id: "configure", args: { config: { model: "other/model" } }, caller: { kind: "owner" }, call: { id: "configure-owner" } })).result as { revision: string };
+  await register({ params: { ...params, model: "other/model" } });
+  const { revision } = calls.at(-1)!.args.configuration as { revision: string };
   assert.notEqual(revision, configurationRevision);
   await assert.rejects(kernel("inspect", { ...inspect, configurationRevision: revision, args: { cursor } }), { code: "conflict" });
   assert.deepEqual(await kernel("inspect", { ...inspect, args: { cursor } }), { query: "models", version: 1,
@@ -139,7 +139,6 @@ if (scenario === "invalid") {
   assert.equal(await (await fetch(content)).text(), "original");
   await writeFile(path, "changed contents");
   assert.equal((await fetch(await preview({ action: "content", path, revision: fileRevision }))).status, 409);
-  await writeFile(join(data, "configuration.json"), "invalid configuration");
   await writeFile(join(data, "session.jsonl"), JSON.stringify({ type: "message", message: { role: "assistant", content: "retained reply" } }) + "\n");
   assert.deepEqual(await kernel("transcript", { sessionDir: data, limit: 1 }), [{ id: "session.jsonl:0:0", messageId: "session.jsonl:0", at: "", kind: "text", text: "retained reply" }]);
   finish({ outcome: "finished", sessionId: null, error: null });

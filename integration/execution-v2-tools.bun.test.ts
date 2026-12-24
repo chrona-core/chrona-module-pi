@@ -5,7 +5,7 @@ import { agent } from "../../Chrona/packages/kernel/src/system/agent";
 import { registeredRunFixture, eventually } from "./registered-run.fixtures";
 
 test("kernel exposes the Agent and Provider control APIs", () => {
-  expect(agent.tools.map(tool => tool.name).sort()).toEqual(["inspect", "native", "providers", "read", "recover", "register", "run", "stop", "write"]);
+  expect(agent.tools.map(tool => tool.name).sort()).toEqual(["inspect", "native", "providers", "prune", "read", "recover", "register", "run", "stop", "write"]);
 });
 
 test("actual external Pi registration pins public run admission, replay, ownership and queued stop", async () => {

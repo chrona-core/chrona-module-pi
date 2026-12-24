@@ -1,18 +1,16 @@
 import { expect, test } from "bun:test";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { moduleManifestSchema } from "../../Chrona/packages/contracts/src/steward";
 import { runtimeStartSchema } from "@chrona-org/provider-kit/contracts";
-import { buildPiApplication, packagePiApplication, parameters } from "../build";
+import { parameter as parameters } from "@chrona-org/provider-kit/shell/manifest";
 import { validateToolArgs } from "../../Chrona/packages/kernel/src/modules/module-tool-contract";
 
 test("built external Pi exposes structured kernel endpoints and owner configuration", async () => {
-  const root = await mkdtemp("/tmp/chrona-pi-build-contract-");
-  try {
-    await buildPiApplication(root, new URL("..", import.meta.url).pathname);
+    const root = join(import.meta.dir, "../../release/pi");
     const manifest = moduleManifestSchema.parse(JSON.parse(await readFile(join(root, "module.json"), "utf8")));
     expect(manifest.name).toBe("pi");
-    expect(manifest.activated).toBe(true);
+    expect(manifest.register).toBe(true);
     expect(manifest.uses).toContain("agent.register");
     const start = manifest.tools.find(tool => tool.name === "start")!;
     const input = { operationId: "run", runId: "run", token: "private-token", callbacks: crypto.randomUUID(), lane: "foreground", cwd: root, sessionDir: root, sessionId: null, deadline: null, prompt: "private-prompt", systemPrompt: "", resources: "minimal", providerOptions: { model: "fixture/model", thinking: "high" } };
@@ -30,7 +28,6 @@ test("built external Pi exposes structured kernel endpoints and owner configurat
     expect(models.visibility).toEqual(["owner"]);
     expect(models.agentTool).toBeUndefined();
     expect(manifest.tools.some(tool => ["run", "placement", "cleanup", "work-run"].includes(tool.name))).toBe(false);
-  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("Pi manifest schemas retain null and nested structured JSON unions", () => {
@@ -39,17 +36,9 @@ test("Pi manifest schemas retain null and nested structured JSON unions", () => 
 });
 
 
-test("[PI-001] Pi builds staging sources and packages the default browser extension", async () => {
-  const root = await mkdtemp("/tmp/chrona-pi-target-source-");
-  try {
-    await cp(new URL("..", import.meta.url).pathname, root, {
-      recursive: true, filter: path => !path.split("/").some(part => ["node_modules", "vendor"].includes(part)),
-    });
-    await writeFile(join(root, "runtime.ts"), 'console.log("explicit staged runtime source");');
-    await writeFile(join(root, "test.ts"), 'console.log("explicit staged test source");');
-    const material = await packagePiApplication(root);
-    expect(material.artifacts.map(artifact => artifact.path)).toContain("adapter/resources/browser-tools.mjs");
-    expect(await readFile(join(root, "runtime.js"), "utf8")).toContain("explicit staged runtime source");
-    expect(await readFile(join(root, "test.js"), "utf8")).toContain("explicit staged test source");
-  } finally { await rm(root, { recursive: true, force: true }); }
+test("[PI-001] Pi ships both local extensions in the independent package", async () => {
+  for (const name of ["chrona-tools", "browser-tools"]) {
+    const extension = await import(join(import.meta.dir, "../../release/pi/adapter/resources", name + ".mjs"));
+    expect(typeof extension.default).toBe("function");
+  }
 });

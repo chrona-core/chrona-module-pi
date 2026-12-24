@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compileModuleOutput, runtimeTranscriptSchema, type ProviderRunInput, type ProviderTranscriptItem } from "@chrona-org/provider-kit/contracts";
 import { createPiApplication } from "./application";
-import { manifest } from "./build";
+import manifest from "../release/pi/module.json";
 import { transcriptPageSchema } from "./schema";
 
 // Source-shaped fixtures from Pi 1.8.0's json.md and session format, and
@@ -233,7 +233,7 @@ test("[PI-025] pi-subagents workflowChildren matches parallel RPC progress and s
 });
 
 test("[PI-025] transcript manifest fits the router budget and runtime still validates the shared projection", () => {
-  const output = manifest().tools.find(tool => tool.name === "transcript")!.output!;
+  const output = manifest.tools.find(tool => tool.name === "transcript")!.output!;
   const manifestOutput = compileModuleOutput(output);
   const row = { kind: "tool", tool: "subagent", args: "{}", at, subagent: {
     version: 1, id: "call_fixture", title: "reviewer", status: "running", runtimeLabel: "Pi", execution: "provider", depth: 1,

@@ -11,8 +11,7 @@
     "@chrona-org/provider-kit@0.3.0": "patches/provider-kit-0.3.0.patch"
   },
   "scripts": {
-    "build": "bun run build.ts",
-    "test": "bun run build.ts && bun test . && bun run test.ts",
+    "test": "bun test .",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

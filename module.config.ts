@@ -1,11 +1,12 @@
-{
+export const moduleConfig = {
   "manifestVersion": 1,
   "version": "0.1.0",
   "provides": {
     "provider": "1.0.0"
   },
   "requires": {
-    "kernel.agent": "^1.0.0"
+    "kernel.agent": "^1.2.0",
+    "kernel.lifecycle": "^1.1.0"
   },
   "name": "pi",
   "description": "Pi 执行提供方：管理进程、会话、原生协议和当前用户的配置资源。可选预装应用。",
@@ -1291,7 +1292,7 @@
     },
     {
       "name": "settings",
-      "description": "读取或保存 Pi 声明式设置",
+      "description": "读取或校验 Pi 声明式设置",
       "output": {
         "type": "object",
         "required": [
@@ -1356,37 +1357,9 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": [
-              "read",
-              "write"
-            ]
+            "enum": ["read", "validate"]
           },
-          "values": {
-            "type": "object",
-            "properties": {
-              "profile": {
-                "type": "string"
-              },
-              "model": {
-                "type": "string"
-              },
-              "thinking": {
-                "type": "string",
-                "enum": [
-                  "",
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max"
-                ]
-              }
-            },
-            "required": [],
-            "additionalProperties": false
-          }
+          "values": { "type": "object", "properties": {}, "additionalProperties": true }
         },
         "required": []
       },
@@ -1395,11 +1368,12 @@
         "owner"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "readOnly": true
     },
     {
       "name": "configure",
-      "description": "读取或替换当前用户的 Pi 配置目录、模型和思考强度",
+      "description": "读取当前生效的 Pi 配置及来源",
       "output": {
         "type": "object",
         "required": [
@@ -1556,66 +1530,8 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "config": {
-            "type": "object",
-            "properties": {
-              "profile": {
-                "type": "string"
-              },
-              "model": {
-                "type": "string"
-              },
-              "thinking": {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max"
-                ]
-              }
-            },
-            "required": [],
-            "additionalProperties": false
-          },
-          "clear": {
-            "type": "boolean"
-          },
           "view": {
             "type": "boolean"
-          },
-          "form": {
-            "type": "object",
-            "properties": {
-              "profile": {
-                "type": "string"
-              },
-              "model": {
-                "type": "string"
-              },
-              "thinking": {
-                "type": "string",
-                "enum": [
-                  "",
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max"
-                ]
-              }
-            },
-            "required": [
-              "profile",
-              "model",
-              "thinking"
-            ],
-            "additionalProperties": false
           }
         },
         "required": []
@@ -1625,7 +1541,8 @@
         "owner"
       ],
       "idempotent": false,
-      "policy": "allow"
+      "policy": "allow",
+      "readOnly": true
     },
     {
       "name": "models",
@@ -1742,7 +1659,7 @@
     }
   ],
   "keepAlive": true,
-  "activated": true,
+  "register": true,
   "content": false,
   "uses": [
     "agent.register",
@@ -1761,6 +1678,16 @@
     "schema": 1
   },
   "tests": [
-    "test-entry.ts"
-  ]
-}
+    "test.ts"
+  ],
+  "metadata": {
+    "schema": 1,
+    "title": "Pi",
+    "titleZh": "Pi",
+    "description": "通过本机 Pi 可执行文件运行对话和 Agent 任务。",
+    "descriptionEn": "Run conversations and agent work through a local Pi executable.",
+    "category": "Providers",
+    "categoryZh": "执行提供方",
+    "icon": "cpu"
+  }
+};

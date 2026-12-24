@@ -158,8 +158,7 @@ for (const readOnly of [false, true]) test(`SDK completion preserves event budge
   const f = await fixture();
   try {
     await f.ports.db.run.update({ where: { id: f.input.runId }, data: { status: "cancelled", stopStatus: "confirmed" } });
-    await f.ports.db.workspace.update({ where: { id: f.workspaceId }, data: { settings: { moduleModel: { maxCallsPerEvent: 1, maxOutputTokens: 100, dailyCalls: 10, eventTimeoutMs: 10000 } } } });
-    await callSync(f.ports, owner(f), "pi.configure", { config: { model: "fake/fast" } });
+    await f.selectSettings({ model: "fake/fast" }, { moduleModel: { maxCallsPerEvent: 1, maxOutputTokens: 100, dailyCalls: 10, eventTimeoutMs: 10000 } });
     const source = `import {chrona,on} from 'chrona';on('tool',async event=>{
 const args={providerId:'pi',kind:'completion',prompt:'private SDK prompt',providerOptions:{maxOutputTokens:100}};
 const key=event.id+':'+event.firedAt;

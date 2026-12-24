@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 import type { ProviderAdapter, ProviderRunInput } from "@chrona-org/provider-kit/contracts";
 import { createPiApplication, publicError, REGISTRATION, type ApplicationInput } from "./application";
-import { manifest } from "./build";
+import manifest from "../release/pi/module.json";
 import { toolSchemas } from "./schema";
 
 const directories: string[] = [];
@@ -43,9 +43,9 @@ async function setup(onCall?: ApplicationInput["call"]) {
 }
 const kernel = { kind: "kernel" }, owner = { kind: "owner" };
 test("manifest is an ordinary pi app with structural kernel tools and owner settings", async () => {
-  const parsed = manifest();
+  const parsed = manifest;
   expect(parsed).toMatchObject({ manifestVersion: 1, version: "0.1.0", provides: { provider: "1.0.0" } });
-  expect(parsed.name).toBe("pi"); expect(parsed.activated).toBe(true);
+  expect(parsed.name).toBe("pi"); expect(parsed.register).toBe(true);
   expect(parsed.uses).toEqual(["agent.register", "runtime-callback.event", "runtime-callback.before-agent-start", "tool-delegation.invoke"]);
   for (const tool of parsed.tools) {
     expect(tool.visibility).toEqual([tool.name === "worktree" ? "modules" : ["settings", "configure", "models"].includes(tool.name) ? "owner" : "kernel"]);
@@ -78,28 +78,19 @@ test("execution is kernel-only and settings require a routed owner call", async 
   await expect(f.application.handle("configure", { view: true }, owner, "owner-call")).resolves.toMatchObject({ effective: { profile: f.profile } });
   expect(f.snapshots).toHaveLength(0); expect(f.calls).toHaveLength(0);
 });
-test("settings deltas preserve omitted overrides and empty fields restore inheritance", async () => {
+test("[PI-004] settings show the registered generation and reject direct writes", async () => {
   const f = await setup();
-  const settings = (values?: Record<string, unknown>) => f.application.handle("settings", values ? { action: "write", values } : {}, owner, "settings-call");
-  expect(await settings()).toMatchObject({ values: { profile: "", model: "", thinking: "" } });
-  expect(f.calls).toEqual([]);
-  expect(await settings({ profile: f.profile, model: "owner/model", thinking: "max" })).toMatchObject({ values: { profile: f.profile, model: "owner/model", thinking: "max" } });
-  expect(await settings({ thinking: "off" })).toMatchObject({ values: { profile: f.profile, model: "owner/model", thinking: "off" } });
-  expect(await settings({ model: "", thinking: "" })).toMatchObject({ values: { profile: f.profile, model: "", thinking: "" } });
-  await expect(settings({ thinking: "fastest" })).rejects.toThrow();
+  const settings = (args = {}) => f.application.handle("settings", args, owner, "settings-call");
+  await f.application.activate({ profile: f.profile, model: "owner/model", thinking: "max" });
+  expect(await settings()).toMatchObject({ values: { profile: f.profile, model: "owner/model", thinking: "max" } });
+  await expect(settings({ action: "write", values: { thinking: "off" } })).rejects.toThrow();
+  await expect(settings({ action: "validate", values: { profile: "relative" } })).rejects.toMatchObject({ code: "invalid" });
+  expect(await settings({ action: "validate", values: { thinking: "off" } })).toMatchObject({ values: { thinking: "max" } });
+  await expect(f.application.activate({ thinking: "fastest" })).rejects.toMatchObject({ code: "invalid" });
+  expect(await settings()).toMatchObject({ values: { thinking: "max" } });
+  await f.application.activate({ profile: f.profile });
   expect(await settings()).toMatchObject({ values: { profile: f.profile, model: "", thinking: "" } });
-  const configured = await f.application.handle("configure", { view: true }, owner, "configuration-read");
-  expect(configured).toMatchObject({ config: { profile: f.profile }, effective: { model: "host/model", modelSource: "host", thinking: "low", thinkingSource: "profile" } });
-  expect(f.calls.map(call => call.target)).toEqual(["agent.register", "agent.register", "agent.register"]);
-  expect(f.calls.at(-1)?.args).toMatchObject({ configuration: { revision: (configured as { revision: string }).revision } });
-});
-
-// Both writes currently read the same form and the thinking write drops the model override.
-test.skip("concurrent settings writes preserve both disjoint deltas", async () => {
-  const f = await setup();
-  const patch = (values: Record<string, unknown>) => f.application.handle("settings", { action: "write", values }, owner, "settings-call");
-  await Promise.all([patch({ model: "owner/model" }), patch({ thinking: "high" })]);
-  expect(await f.application.handle("settings", {}, owner, "settings-read")).toMatchObject({ values: { model: "owner/model", thinking: "high" } });
+  expect(f.calls.map(call => call.target)).toEqual(["agent.register", "agent.register"]);
 });
 
 test("questions, interrupts, start hooks and delegated tools stay bound to their admitted Run", async () => {
@@ -166,7 +157,7 @@ test("questions, interrupts, start hooks and delegated tools stay bound to their
 
 test("launch snapshots model/thinking/profile; callbacks bind raw and questions to the supplied identity", async () => {
   const f = await setup();
-  await f.application.handle("configure", { config: { model: "configured/model", thinking: "high" } }, owner, "owner-call");
+  await f.application.activate({ model: "configured/model", thinking: "high" });
   await f.application.handle("start", { ...f.request, providerOptions: { model: "run/model", thinking: "minimal" } }, kernel);
   expect(f.snapshots[0]).toMatchObject({ model: "run/model", thinking: "minimal", agentDir: f.profile });
   expect(f.inputs[0]).toMatchObject({ runId: "run-one", token: "kernel-token", deadline: null, providerOptions: { thinking: "minimal", model: "run/model" } });
@@ -175,7 +166,8 @@ test("launch snapshots model/thinking/profile; callbacks bind raw and questions 
   const controller = new AbortController();
   expect(await f.inputs[0]!.events!.question({ method: "confirm", title: "Proceed?", message: "", options: [], timeoutMs: 1000 }, controller.signal)).toEqual({ decision: "submit", value: true });
   expect(f.calls).toContainEqual({ target: "runtime-callback.event", args: { callbackId: f.request.callbacks, event: { kind: "raw", value: { type: "future_event", nested: { "original-key": null } } } } });
-  const updated = await f.application.handle("configure", { config: { model: "changed/model", thinking: "low" } }, owner, "owner-change") as { revision: string };
+  await f.application.activate({ model: "changed/model", thinking: "low" });
+  const updated = f.calls.at(-1)!.args.configuration as { revision: string };
   expect(await f.application.handle("native", { operationId: "one", request: { type: "future_native" } }, kernel)).toEqual({ response: { request: { type: "future_native" }, handle: 1 } });
   expect(f.counts()).toEqual({ starts: 1, native: 1 }); expect(f.snapshots).toHaveLength(1);
   await f.application.handle("start", { ...f.request, configurationRevision: updated.revision, operationId: "two", runId: "run-two" }, kernel);
@@ -216,7 +208,8 @@ test("completion resolves configured model, respects explicit limits and never r
 });
 test("queued launches and completions keep their admitted revision while new registrations advance", async () => {
   const f = await setup();
-  const updated = await f.application.handle("configure", { config: { model: "updated/model", thinking: "max" } }, owner, "save") as { revision: string };
+  await f.application.activate({ model: "updated/model", thinking: "max" });
+  const updated = f.calls.at(-1)!.args.configuration as { revision: string };
   expect(f.calls.at(-1)).toMatchObject({ target: "agent.register", args: { configuration: { revision: updated.revision } } });
   // The kernel admitted this request before configure; its first dispatch occurs afterwards.
   await f.application.handle("start", f.request, kernel);
@@ -230,7 +223,8 @@ test("queued launches and completions keep their admitted revision while new reg
   await expect(f.application.handle("start", { ...f.request, operationId: "unknown", configurationRevision: "f".repeat(64) }, kernel)).rejects.toMatchObject({ code: "unavailable" });
   await expect(f.application.handle("complete", { commandKey: "unknown", configurationRevision: "f".repeat(64), prompt: "summary", maxOutputTokens: 10 }, kernel)).rejects.toMatchObject({ code: "unavailable" });
   expect(f.snapshots).toHaveLength(count);
-  const cleared = await f.application.handle("configure", { clear: true }, owner, "clear") as { revision: string };
+  await f.application.activate();
+  const cleared = f.calls.at(-1)!.args.configuration as { revision: string };
   expect(cleared.revision).toBe(f.request.configurationRevision);
   expect(f.calls.at(-1)).toMatchObject({ target: "agent.register", args: { configuration: { revision: cleared.revision } } });
   f.finish(); f.finish(1); await f.application.stop();
@@ -244,7 +238,7 @@ test("failed configuration registration retries its archived revision before adv
       return {};
     },
   });
-  await expect(app.handle("configure", { config: { model: "retry/model" } }, owner, "save")).rejects.toMatchObject({ code: "unavailable" });
+  await expect(app.activate({ model: "retry/model" })).rejects.toMatchObject({ code: "unavailable" });
   const revision = (registrations[0]!.configuration as { revision: string }).revision;
   expect(await readFile(join(f.data, "configuration-revisions", `${revision}.json`), "utf8")).toContain("retry/model");
   failing = false; await app.refreshSettings();
@@ -253,6 +247,9 @@ test("failed configuration registration retries its archived revision before adv
 test("[CHAT-080] [CHAT-088] [PI-028] Pi registers run commands and resolves only the selected live operation", async () => {
   const f = await setup();
   expect(REGISTRATION.inspections).toContainEqual({ query: "commands", version: 1, scope: "run" });
+  expect(REGISTRATION.inspections).toContainEqual({ query: 'commands', version: 2, scope: 'provider' });
+  await expect(f.application.handle('inspect', {query:'commands',version:2,configurationRevision:f.request.configurationRevision}, kernel))
+    .resolves.toMatchObject({data:{commands:[{name:'compact',source:'builtin'}]}});
   expect(REGISTRATION.inspections).toContainEqual({ query: 'template', version: 1, scope: 'run' });
   const query = { query: "commands", version: 1 };
   const inspect = (operationId: string) => f.application.handle("inspect", { ...query, operationId }, kernel);
@@ -260,7 +257,11 @@ test("[CHAT-080] [CHAT-088] [PI-028] Pi registers run commands and resolves only
   await expect(inspect(f.request.operationId)).rejects.toMatchObject({ code: "unavailable" });
   expect(f.counts().starts).toBe(0);
   await f.application.handle("start", f.request, kernel);
-  await f.application.handle("start", { ...f.request, operationId: "two", runId: "run-two" }, kernel);
+  await f.application.handle("start", { ...f.request, operationId: "two", runId: "run-two", providerOptions:{command:'compact'}, prompt:'/compact' }, kernel);
+  expect(f.snapshots.at(-1)?.command).not.toBe('compact');
+  expect(f.inputs.at(-1)?.providerOptions?.command).toBe('compact');
+  await f.inputs.at(-1)?.events?.session?.({type:'compaction',id:'1',state:'running'});
+  expect(f.calls.at(-1)).toMatchObject({target:'runtime-callback.event',args:{event:{kind:'session',value:{type:'compaction',state:'running'}}}});
   try {
     await expect(inspect("one")).resolves.toEqual({ ...query, data: { commands: [{ name: "skill:run-one", source: "skill" }] } });
     await expect(inspect("two")).resolves.toEqual({ ...query, data: { commands: [{ name: "skill:run-two", source: "skill" }] } });
@@ -338,7 +339,7 @@ for await (const line of createInterface({input:process.stdin})) {
     expect(await inspect()).toEqual(first);
     const modelRequests = async () => (await readFile(trace, "utf8")).trim().split("\n").filter(type => type !== "get_state");
     expect(await modelRequests()).toEqual(["get_available_models"]);
-    await app.handle("configure", { config: { model: "fixture/model-40" } }, owner, "configure");
+    await app.activate({ model: "fixture/model-40" });
     await expect(inspect(first.nextCursor!)).rejects.toMatchObject({ code: "conflict" });
     expect(await inspect()).toMatchObject({ defaultModel: "fixture/model-40" });
     expect(await modelRequests()).toEqual(["get_available_models", "get_available_models"]);
@@ -379,7 +380,7 @@ test("[CHAT-086] [CHAT-087] [PI-027] Pi exposes a provider-scoped workspace and 
     git("commit", "-qm", "baseline");
     const base = git("rev-parse", "HEAD");
     expect(REGISTRATION.inspections).toContainEqual({ query: "workspace", version: 1, scope: "provider" });
-    expect(manifest().tools.find(tool => tool.name === "worktree")).toMatchObject({ visibility: ["modules"], agentTool: false, agentCallable: false, idempotent: true });
+    expect(manifest.tools.find(tool => tool.name === "worktree")).toMatchObject({ visibility: ["modules"], agentTool: false, agentCallable: false, idempotent: true });
     const query = { query: "workspace", version: 1, configurationRevision: f.request.configurationRevision, args: { path: root, action: "list" } };
     const token = 'a'.repeat(64);
     const offered = await f.application.handle('inspect', { ...query, query:'preview', version:3, args:{path:join(root,'README'),action:'stat',token} }, kernel);

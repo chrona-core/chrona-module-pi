@@ -43,7 +43,7 @@ test.skipIf(!pi)("[PI-018] native Pi streams tool arguments, applies Run context
     await writeFile(command, `import { writeFileSync } from 'node:fs';
 export default pi => pi.registerCommand('chrona-fixture', { handler: args => writeFileSync(${JSON.stringify(join(cwd, "args.txt"))}, args) });\n`);
     const provider = sessions.createProvider({ command: pi!, expectedVersion: Bun.spawnSync([pi!, "--version"]).stdout.toString().trim(), agentDir, model: "fixture/fixture", thinking: "off",
-      chronaExtension: join(import.meta.dir, "../adapter/resources/chrona-tools.mjs"), webExtension: command });
+      chronaExtension: join(import.meta.dir, "../../release/pi/adapter/resources/chrona-tools.mjs"), webExtension: command });
     const base: ProviderRunInput = { runId: "model-first", token: "fixture-run", cwd, sessionDir, sessionId: null,
       lane: "foreground", systemPrompt: "Fixture base instructions", resources: "configured", deadline: null, prompt: "  first message  \n" };
     let calls = 0;

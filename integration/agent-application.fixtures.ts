@@ -4,33 +4,25 @@ import { createHash } from "node:crypto";
 import { createModulePackages } from "../../Chrona/packages/host/src/packages/module-packages";
 import { testDb } from "../../Chrona/packages/kernel/src/__testing__/test-db";
 import { createScriptSandbox } from "../../Chrona/packages/host/src/runtime/script-sandbox";
-import { seedTestModuleRelease } from "../../Chrona/packages/kernel/src/__testing__/module-release-test-fixture";
+import { moduleContext } from "../../Chrona/packages/kernel/src/modules/module-context";
+import { buildGeneration } from "../../Chrona/packages/kernel/src/modules/generation-store";
+import { activateGeneration } from "../../Chrona/packages/kernel/src/modules/module-generation";
 import { snapshotModuleMaterial, storeVersionMaterial } from "../../Chrona/packages/kernel/src/modules/module-artifacts";
 import { moduleSupervisor } from "../../Chrona/packages/kernel/src/modules/module-supervisor";
 import { registerSystemModules } from "../../Chrona/packages/kernel/src/system/system-modules";
 import { registerLocalRuntime } from "../../Chrona/packages/kernel/src/execution/local-runtime";
 import { resolveExternalRelease } from "../../Chrona/packages/kernel/src/modules/module-release";
-import { packagePiApplication } from "../build";
 import type { Prisma } from "@chrona/db";
 import type { StewardPorts } from "../../Chrona/packages/kernel/src/ports";
 import "../../Chrona/packages/kernel/src/modules/module-effects";
 
-async function activatedPiRegistration(ports: StewardPorts, workspaceId: string, moduleId: string, hash: string) {
-  let registration = await ports.db.agentProvider.findUnique({ where: { workspaceId_id: { workspaceId, id: "pi" } } });
-  for (let i = 0; i < 150 && !registration; i++) {
-    await Bun.sleep(20);
-    registration = await ports.db.agentProvider.findUnique({ where: { workspaceId_id: { workspaceId, id: "pi" } } });
-  }
-  if (!registration || registration.moduleId !== moduleId || registration.hash !== hash) {
-    const runs = await ports.db.moduleRun.findMany({ where: { moduleId } });
-    throw new Error(`Pi activation did not register its actual release: ${JSON.stringify(runs)}`);
-  }
+async function activatedPiRegistration(ports: StewardPorts, workspaceId: string, moduleId: string, hash: string, before: number) {
   for (let i = 0; i < 150; i++) {
-    // Keyless agent.register leaves no ledger row; the finished activated handler proves it returned.
-    if (await ports.db.moduleRun.findFirst({ where: { moduleId, hash, triggerId: "activated", exitCode: 0 } })) return registration;
+    const complete = await ports.db.moduleRun.count({ where: { moduleId, hash, triggerId: "register", exitCode: 0 } });
+    if (complete > before) return ports.db.agentProvider.findFirstOrThrow({ where: { workspaceId, id: "pi", moduleId, hash } });
     await Bun.sleep(20);
   }
-  throw new Error("Pi registered its row but activated agent.register never returned; inspect recursive provider health delivery during registration");
+  throw new Error("Pi did not register after generation activation");
 }
 
 export async function agentFixture() {
@@ -38,17 +30,7 @@ export async function agentFixture() {
   let cleanup = () => rm(root, { recursive: true, force: true });
   try {
   await mkdir(dataDir); await mkdir(resources);
-  const source = resolve(import.meta.dir, "..");
-  const { source: files } = await Bun.file(join(source, "chrona-material.json")).json() as { source: string[] };
-  const material = join(resources, "pi");
-  for (const path of files) {
-    const target = join(material, path);
-    await mkdir(dirname(target), { recursive: true });
-    await cp(join(source, path), target);
-  }
-  // Build only the temporary release so the fake and gateway exercise the same current contract.
-  await packagePiApplication(material);
-  await seedTestModuleRelease(resources, "pi");
+  await cp(resolve(import.meta.dir, "../../release/pi"), join(resources, "pi"), { recursive: true });
   await storeVersionMaterial(join(dataDir, "platform"), await snapshotModuleMaterial(resources, "pi", { verifyTree: true }));
   const cwd = join(root, "work"), profile = join(root, "profile"); await mkdir(cwd); await mkdir(profile, { mode: 0o700 });
   const command = join(root, "pi");
@@ -110,22 +92,35 @@ process.stdin.on('end',()=>process.exit(0));}
   await mkdir(join(dataDir, "platform/store"), { recursive: true });
   const checkout = join(dataDir, "platform/store", release.hash);
   await cp(join(resources, "pi"), checkout, { recursive: true });
-  const dependencies = await packages.install({ dir: checkout, packages: [], only: "npm" });
-  if (dependencies.errors.length) throw new Error(dependencies.errors.join("\n"));
-  const module = await db.module.create({ data: { workspaceId: workspace.id, name: "pi", status: "active", activeHash: release.hash } });
+  const module = await db.module.create({ data: { workspaceId: workspace.id, name: "pi", status: "paused", dataSchema: release.manifest.data.schema } });
   await db.moduleVersion.create({ data: { moduleId: module.id, hash: release.hash, source: "external", manifest: release.manifest, status: "approved", intent: {}, report: {} } });
-  const applicationData = join(dataDir, "platform/data", module.id);
-  await mkdir(applicationData, { recursive: true });
-  await writeFile(join(applicationData, "pi-host.json"), JSON.stringify({ command, agentDir: profile, expectedVersion: "1.5.0", workspaceRoot: join(dataDir, "sessions") }), { mode: 0o600 });
-  await moduleSupervisor(ports).start();
-  // Registration is delivered by the application's real activated handler, never seeded here.
-  const registration = await activatedPiRegistration(ports, workspace.id, module.id, release.hash);
+  const context = moduleContext(ports, workspace.id);
+  const supervisor = moduleSupervisor(ports);
+  async function selectSettings(overrides: Record<string, string> = {}, kernel = {}) {
+    const settings = { command, profile, expectedVersion: "1.5.0", workspaceRoot: join(dataDir, "sessions"), ...overrides };
+    const rows = await db.module.findMany({ where: { workspaceId: workspace.id, activeHash: { not: null } } });
+    const lock = Object.fromEntries(rows.map(item => [item.name, item.activeHash!]));
+    lock.pi = release.hash;
+    const managed = Object.fromEntries(Object.keys(lock).map(name => [name, "modules/" + name + ".ts"]));
+    const sources = Object.fromEntries(Object.entries(managed).map(([name, path]) => [path,
+      "export const moduleConfig = " + JSON.stringify(name === "pi" ? { settings } : {}) + ";"]));
+    sources["chrona.config.ts"] = "export const systemConfig = {modules:managedModules(),kernel:" + JSON.stringify(kernel) + "};";
+    const target = await buildGeneration(context, { sources, managed }, lock);
+    const before = await db.moduleRun.count({ where: { moduleId: module.id, triggerId: "register", exitCode: 0 } });
+    if (before) await supervisor.stop();
+    await activateGeneration(context, target.id);
+    await supervisor.start();
+    return activatedPiRegistration(ports, workspace.id, module.id, release.hash, before);
+  }
+  const registration = await selectSettings();
+  module.activeHash = release.hash;
   // The other release modules are outside this focused fixture.
-  for (const name of ["web", "mcp", "files", "notify"]) await db.module.create({ data: { workspaceId: workspace.id, name, status: "active", activeHash: "fixture" } });
+  for (const name of ["web", "mcp", "files", "notify"]) await db.module.create({ data: { workspaceId: workspace.id, name, status: "paused" } });
   const until = new Date(Date.now() + 60000), token = "private-agent-run-token";
-  await db.run.create({ data: { id: "agent-run", workspaceId: workspace.id, lane: "foreground", trigger: "message", status: "running", provider: "pi", tokenHash: createHash("sha256").update(token).digest("hex"), cwd, prompt: "", deadlineAt: until, leaseUntil: until } });
+  const owner = await db.agentContext.create({ data: { workspaceId: workspace.id, ownerId: "owner", moduleId: module.id, hash: release.hash } });
+  await db.run.create({ data: { id: "agent-run", workspaceId: workspace.id, sessionId: owner.id, lane: "foreground", trigger: "message", status: "running", provider: "pi", tokenHash: createHash("sha256").update(token).digest("hex"), cwd, prompt: "", deadlineAt: until, leaseUntil: until } });
   const { id: providerId, moduleId, hash, revision, declaration } = registration;
   await db.agentRunProvider.create({ data: { runId: "agent-run", providerId, moduleId, hash, revision, declaration: declaration as Prisma.InputJsonValue, providerOptions: {}, kind: "conversation" } });
-  return { root, ports, module, registration, workspaceId: workspace.id, input: { runId: "agent-run", token, lane: "foreground" as const, cwd, sessionDir: join(cwd, ".sessions"), sessionId: null, prompt: "private-agent-prompt", systemPrompt: "", resources: "minimal" as const, deadline: until }, close: cleanup };
+  return { root, ports, module, registration, selectSettings, workspaceId: workspace.id, input: { runId: "agent-run", token, lane: "foreground" as const, cwd, sessionDir: join(cwd, ".sessions"), sessionId: null, prompt: "private-agent-prompt", systemPrompt: "", resources: "minimal" as const, deadline: until }, close: cleanup };
   } catch (error) { await cleanup(); throw error; }
 }

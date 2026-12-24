@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { installTestModuleVersion } from "../../Chrona/packages/kernel/src/__testing__/module-release-test-fixture";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { callSync, kernelOrigin, enqueueCall } from "../../Chrona/packages/kernel/src/modules/module-calls";
@@ -80,11 +81,11 @@ test("callback references share only db and dataDir scope and release only their
     const workspace = await db.workspace.create({ data: { name: "callback-owner" } });
     const other = await db.workspace.create({ data: { name: "callback-other" } });
     await foreignDb.workspace.create({ data: { id: workspace.id, name: "callback-foreign-db" } });
-    const provider = { moduleId: "callback-provider", hash: "callback-hash" };
+    const provider = { moduleId: "callback-provider", hash: "" };
     for (const [database, workspaceId] of [[db, workspace.id], [db, other.id], [foreignDb, workspace.id]] as const) {
       const id = workspaceId === other.id ? "other-provider" : provider.moduleId;
-      await database.module.create({ data: { id, workspaceId, name: "callback-provider", activeHash: provider.hash } });
-      await database.moduleVersion.create({ data: { moduleId: id, hash: provider.hash, source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: "callback-provider", entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
+      const row = await database.module.create({ data: { id, workspaceId, name: "callback-provider" } });
+      provider.hash = await installTestModuleVersion({ db: database, dataDir: root }, row, moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: "callback-provider", entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }));
     }
     const ports = { db, dataDir: root, now: () => new Date(), publicUrl: null };
     const derived: typeof ports = Object.create(ports);
@@ -187,13 +188,13 @@ test("completion wake references are scoped to the exact operation, workspace an
   const other = await db.workspace.create({ data: { name: "foreign" } });
   const ports = { db, dataDir: root, now: () => new Date(), publicUrl: null };
   let settled = false;
-  const provider = await db.module.create({ data: { workspaceId: workspace.id, name: "settled-provider", activeHash: "hash" } });
-  await db.moduleVersion.create({ data: { moduleId: provider.id, hash: "hash", source: "user", status: "approved", intent: {}, report: {}, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: provider.name, entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }) } });
-  const registration = { provider: { moduleId: provider.id, hash: "hash" }, operationId: "actual-run", settled: () => { settled = true; } };
+  const provider = await db.module.create({ data: { workspaceId: workspace.id, name: "settled-provider" } });
+  const hash = await installTestModuleVersion(ports, provider, moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: provider.name, entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["runtime-callback.event"] }));
+  const registration = { provider: { moduleId: provider.id, hash }, operationId: "actual-run", settled: () => { settled = true; } };
   const callback = retainProviderCallbacks(ports, workspace.id, registration);
   registration.operationId = "other-run";
   const event = { kind: "settled", operationId: "actual-run", outcome: { outcome: "finished", sessionId: null, error: null } };
-  const deliver = (workspaceId: string, value = event) => callSync(ports, { ...kernelOrigin(workspaceId), caller: { kind: "module", module: provider.name, moduleId: provider.id, hash: "hash" } }, "runtime-callback.event", { callbackId: callback.id, event: value });
+  const deliver = (workspaceId: string, value = event) => callSync(ports, { ...kernelOrigin(workspaceId), caller: { kind: "module", module: provider.name, moduleId: provider.id, hash } }, "runtime-callback.event", { callbackId: callback.id, event: value });
   try {
     await expect(deliver(workspace.id, { ...event, operationId: "other-run" })).rejects.toMatchObject({ code: "forbidden" });
     await expect(deliver(other.id)).rejects.toMatchObject({ code: "forbidden" });

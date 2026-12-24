@@ -4,12 +4,13 @@ import { z } from "zod";
 import { worktreeArgs, worktreeResult } from "@chrona-org/provider-kit/transport/workspace";
 import { runtimeStartSchema, runtimeOperationSchema, runtimeOutcomeSchema, runtimeHealthSchema, runtimeCompletionSchema, runtimeTranscriptSchema, agentInspectOutput, providerInspectInput, providerNativeInput, providerNativeOutput, THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
 import { configureInput, configureOutput, modelsInput, modelsOutput, modelSchema } from "./configuration";
-export const runOptionsSchema = z.object({ model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(), chronaRestrictedDelegation: z.literal(true).optional() }).strict();
+export const runOptionsSchema = z.object({ command: z.string().min(1).max(128).optional(), model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(), chronaRestrictedDelegation: z.literal(true).optional() }).strict();
 export const transcriptPageSchema = z.object({
   items: runtimeTranscriptSchema, nextCursor: z.string().max(16384).nullable(),
   gaps: z.array(z.object({ file: z.string().max(8192), offset: z.number().int().nonnegative(), bytes: z.number().int().nonnegative(), reason: z.enum(["record_too_large", "item_too_large", "malformed_record"]), item: z.number().int().nonnegative().optional() }).strict()).max(300),
 }).strict();
-export const settingsInput = z.strictObject({ action: z.enum(["read", "write"]).default("read"), values: z.strictObject({ profile: z.string().optional(), model: z.string().optional(), thinking: z.enum(["", ...THINKING_LEVELS]).optional() }).optional() });
+const settingsInput = z.union([z.strictObject({ action: z.literal("read").default("read") }),
+  z.strictObject({ action: z.literal("validate"), values: z.record(z.string(), z.string()) })]);
 const settingsOutput = z.object({ version: z.literal(1), sections: z.array(z.looseObject({ id: z.string(), title: z.string() })), values: z.looseObject({}), banners: z.array(z.object({ tone: z.string(), text: z.string() })) });
 export const toolSchemas = {
   health: [z.object({}).strict(), runtimeHealthSchema],

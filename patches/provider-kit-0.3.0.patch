@@ -1,24 +1,63 @@
 diff --git a/internal/contracts/src/steward/local-runtime.ts b/internal/contracts/src/steward/local-runtime.ts
-index 79109f6d..d5f24e2f 100644
+index 79109f6..6bf7f3e 100644
 --- a/internal/contracts/src/steward/local-runtime.ts
 +++ b/internal/contracts/src/steward/local-runtime.ts
-@@ -24,7 +24,9 @@ function transcriptSchema<T extends z.ZodType>(projection: T) {
-   return z.array(z.discriminatedUnion("kind", [
-     z.object({ id: z.string().optional(), messageId, at: z.string(), kind: z.literal("text"), text: z.string(), thinking: z.literal(true).optional(), partial: z.literal(true).optional() }).strict(),
+@@ -1,3 +1,3 @@
+ import { z } from "zod";
+-import { providerQuestionSchema, providerProgressSchema, providerUsageSchema, providerResourcesSchema, providerOutputSchema } from "./provider";
++import { sessionEventSchema, providerQuestionSchema, providerProgressSchema, providerUsageSchema, providerResourcesSchema, providerOutputSchema } from "./provider";
+ import { subagentProjectionSchema } from "./subagent-projection";
+@@ -26,3 +26,5 @@ function transcriptSchema<T extends z.ZodType>(projection: T) {
      z.object({ id: z.string().optional(), at: z.string(), kind: z.literal("user"), inputDigest: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
 -    z.object({ id: z.string().optional(), messageId, at: z.string(), kind: z.literal("tool"), callId: z.string().optional(), tool: z.string(), args: z.string(), output: z.string().max(24_000).optional(), subagent }).strict(),
 +    z.object({ id: z.string().optional(), messageId, at: z.string(), kind: z.literal("tool"), callId: z.string().optional(), tool: z.string(), args: z.string(),
 +      partial: z.literal(true).optional(), argumentChars: z.number().int().nonnegative().optional(),
 +      toolPhase: z.enum(["generating", "ready", "executing", "interrupted"]).optional(), output: z.string().max(24_000).optional(), subagent }).strict(),
      z.object({ id: z.string().optional(), at: z.string(), kind: z.literal("result"), callId: z.string().optional(), tool: z.string(), text: z.string(), error: z.boolean(), batchDetails: runtimeBatchDetailsSchema.optional(), subagent }).strict(),
-   ])).max(300);
- }
+@@ -58,2 +60,3 @@ export const runtimeEventSchema = z.discriminatedUnion("kind", [
+   z.object({ kind: z.literal("output"), value: providerOutputSchema }).strict(),
++  z.strictObject({ kind: z.literal('session'), value: sessionEventSchema }),
+   z.object({ kind: z.literal("raw"), value: z.record(z.string(), z.json()) }).strict(),
+diff --git a/internal/contracts/src/steward/provider.ts b/internal/contracts/src/steward/provider.ts
+index 4839f95..1a2f142 100644
+--- a/internal/contracts/src/steward/provider.ts
++++ b/internal/contracts/src/steward/provider.ts
+@@ -52,3 +52,17 @@ export type ProviderOutput = z.infer<typeof providerOutputSchema>;
+ 
++export const sessionEventSchema = z.discriminatedUnion('type', [
++  z.strictObject({ type: z.literal('commands'), commands: z.array(z.strictObject({
++    name: z.string().min(1).max(128).regex(/^[^\s/\\\p{Cc}\p{Cf}]+$/u), source: z.enum(['extension', 'skill', 'prompt']),
++    description: z.string().max(500).optional(),
++  })).max(2048) }),
++  z.strictObject({ type: z.literal('compaction'), id, state: z.enum(['running', 'retrying', 'completed', 'cancelled', 'failed']),
++    reason: z.enum(['threshold', 'overflow', 'manual']).optional(), attempt: count.optional(), willRetry: z.boolean().optional(),
++    tokensBefore: count.optional(), estimatedTokensAfter: count.optional(), durationMs: count.optional(),
++    summary: z.string().max(4096).optional(), truncated: z.boolean().optional(), error: z.string().max(500).optional(),
++    lastMessageId: z.string().max(512).optional(), inputTokens: count.optional(), outputTokens: count.optional(),
++  }),
++]);
++export type SessionEvent = z.infer<typeof sessionEventSchema>;
+ export type ProviderEvents = {
++  session?(value: SessionEvent): Promise<void>;
+   /** Bounded redacted native protocol event, retained under the owning Run. */
 diff --git a/src/drivers/pi/adapter/pi-provider.ts b/src/drivers/pi/adapter/pi-provider.ts
-index a1c5aff..b03d755 100644
+index a1c5aff..7a979e9 100644
 --- a/src/drivers/pi/adapter/pi-provider.ts
 +++ b/src/drivers/pi/adapter/pi-provider.ts
-@@ -43,4 +43,25 @@ function discard(session: Session) {
- const object = (value: unknown): RecordValue => value !== null && typeof value === "object" && !Array.isArray(value) ? value as RecordValue : {};
+@@ -8,5 +8,5 @@ import { PiEvents } from "./pi-events";
+ import { PiRawRecords, nativeError, nativeRequest, nativeResponse, piRunInput, promptCommands } from "./pi-native";
+-import { validatePiSessionResume } from "./pi-session-resume";
+-import { piTranscript, PI_TRANSCRIPT_MAX_BYTES } from "./pi-transcript";
+-import { runtimeToolCallSchema, type ProviderAdapter, type ProviderRunInput, type ProviderTranscriptItem } from "../../../../internal/contracts/src/steward/index";
++import { findPiSessionFile, validatePiSessionResume } from "./pi-session-resume";
++import { lastCompactedMessage, piTranscript, PI_TRANSCRIPT_MAX_BYTES } from "./pi-transcript";
++import { type SessionEvent, runtimeToolCallSchema, type ProviderAdapter, type ProviderRunInput, type ProviderTranscriptItem } from "../../../../internal/contracts/src/steward/index";
+ import { createLoopbackChannel, type LoopbackChannel } from "@chrona-org/sdk/transport";
+@@ -17,2 +17,3 @@ import { formatDeferredToolPrompt } from "../../../shell/tool-discovery";
+ import { inspectPiLaunch, piArguments, piEnvironment, piLaunchConfig, profileOverlaps, type PiLaunchConfig, type PiProviderOptions } from "./pi-launch";
++export const piSessionCommands = [{ name: 'compact', source: 'builtin' }] as const;
+ export type { PiProviderOptions } from "./pi-launch";
+@@ -44,2 +45,23 @@ const object = (value: unknown): RecordValue => value !== null && typeof value =
  const liveReplies = new Map<string, { owner: object; item: ProviderTranscriptItem }>();
 +type Tool = Extract<ProviderTranscriptItem, { kind: 'tool' }>;
 +const liveTools = new Map<string, { owner: object; calls: Map<number, { item: Tool; prefix: string }> }>();
@@ -41,10 +80,8 @@ index a1c5aff..b03d755 100644
 +  }
 +  return JSON.stringify({ [field]: providerText(value, secrets, 256) });
 +}
-
- export function readPiLiveReply(input: { sessionDir: string; runId?: string }) {
-@@ -51,11 +72,21 @@ export function readPiLiveReply(input: { sessionDir: string; runId?: string }) {
- export async function readPiTranscript(input: { sessionDir: string; limit: number; runId?: string }) {
+ 
+@@ -52,9 +74,19 @@ export async function readPiTranscript(input: { sessionDir: string; limit: numbe
    const history = await piTranscript(input);
 -  const item = readPiLiveReply(input);
 -  if (!item) return history;
@@ -70,21 +107,26 @@ index a1c5aff..b03d755 100644
 -  return [...history, item];
 +  return items;
  }
-
-@@ -164,4 +195,5 @@ class PiRun {
-     if (this.settled) return;
+@@ -107,2 +139,5 @@ class PiRun {
+   private streaming = false;
++  private compaction?: { id: string; reason?: 'threshold' | 'overflow' | 'manual'; started: number };
++  private compactionCount = 0;
++  private sessionEvents = Promise.resolve();
+   private liveText = "";
+@@ -165,2 +200,3 @@ class PiRun {
      this.settled = true;
 +    this.clearLiveTools();
      clearTimeout(this.subagentTimer);
-     this.clearLiveReply();
-@@ -184,4 +216,5 @@ class PiRun {
-     clearTimeout(this.subagentTimer);
+@@ -174,3 +210,3 @@ class PiRun {
+       let error: string | undefined;
+-      try { await this.raw?.close(); await this.output?.close(); }
++      try { await bounded(this.sessionEvents, 30_000); await this.raw?.close(); await this.output?.close(); }
+       catch (cause) { error = cause instanceof Error ? this.redact(cause.message) : "Pi raw event stream is incomplete"; }
+@@ -185,2 +221,3 @@ class PiRun {
      this.clearLiveReply();
 +    this.clearLiveTools();
      void this.toolChannel?.close();
-     clearTimeout(this.timer); clearTimeout(this.poll); clearTimeout(this.killTimer); clearTimeout(this.idle);
-@@ -389,4 +422,34 @@ class PiRun {
-     this.liveBlock = undefined;
+@@ -390,2 +427,32 @@ class PiRun {
    }
 +  private readonly calls = new Map<number, { item: Tool; prefix: string }>();
 +  private clearLiveTools() {
@@ -117,22 +159,64 @@ index a1c5aff..b03d755 100644
 +    call.item = { ...call.item, args, argumentChars: (call.item.argumentChars ?? 0) + delta.length };
 +  }
    private updateLiveReply(event: RecordValue) {
-     const update = object(event.assistantMessageEvent);
-@@ -452,4 +515,8 @@ class PiRun {
-       return;
+@@ -416,2 +483,39 @@ class PiRun {
+   }
++  private publishSession(value: SessionEvent, kept?: string) {
++    const publish = this.input.events?.session;
++    if (!publish || this.input.resources === 'minimal') return;
++    this.sessionEvents = this.sessionEvents.then(async () => {
++      if (value.type === 'compaction' && kept && this.sessionId) {
++        const { sessionDir, cwd } = this.input;
++        try {
++          const file = await findPiSessionFile({ sessionDir, sessionId: this.sessionId, cwd });
++          const last = file && await lastCompactedMessage(sessionDir, file, kept);
++          if (last && last.length <= 512) value.lastMessageId = last;
++        } catch { /* Boundary unknown. Keep the original turns visible. */ }
++      }
++      await publish(value);
++    }).catch(() => console.warn('Pi session event delivery failed'));
++  }
++  private compactEvent(event: RecordValue) {
++    const reason = event.reason;
++    const current = this.compaction ??= { id: String(++this.compactionCount), started: Date.now(),
++      reason: reason === 'threshold' || reason === 'overflow' || reason === 'manual' ? reason : undefined };
++    const base = { type: 'compaction' as const, id: current.id, reason: current.reason };
++    const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
++    if (event.type === 'compaction_start') this.publishSession({ ...base, state: 'running' });
++    else if (event.type === 'summarization_retry_scheduled') {
++      this.publishSession({ ...base, state: 'retrying', attempt: count(event.attempt) });
++    } else {
++      this.compaction = undefined;
++      const result = object(event.result), usage = object(result.usage);
++      const summary = typeof result.summary === 'string' ? result.summary : undefined;
++      const state = event.aborted ? 'cancelled' : summary !== undefined && !event.errorMessage ? 'completed' : 'failed';
++      this.publishSession({ ...base, state, durationMs: Math.max(0, Date.now() - current.started), willRetry: event.willRetry === true,
++        tokensBefore: count(result.tokensBefore), estimatedTokensAfter: count(result.estimatedTokensAfter),
++        inputTokens: count(usage.input), outputTokens: count(usage.output),
++        error: typeof event.errorMessage === 'string' ? this.redact(event.errorMessage).slice(0, 500) : undefined,
++        summary: summary && providerText(summary, this.secrets, 4096, true).slice(0, 4096), truncated: !!summary && summary.length > 4096,
++      }, state === 'completed' && typeof result.firstKeptEntryId === 'string' ? result.firstKeptEntryId : undefined);
++    }
++  }
+   private observe(event: RecordValue) {
+@@ -453,2 +557,6 @@ class PiRun {
      }
 +    // Raw observers mirror the current fragment synchronously, including the last one before a pause.
 +    const update = object(event.assistantMessageEvent);
 +    const toolUpdate = event.type === 'message_update' && String(update.type).startsWith('toolcall_');
 +    if (toolUpdate) this.updateLiveTool(update);
      this.observe(event);
-     this.trackSubagents(event);
-@@ -459,7 +526,17 @@ class PiRun {
+@@ -459,6 +567,20 @@ class PiRun {
        case "auto_retry_end": this.retryEnd(event); break;
-       case "compaction_start": case "summarization_retry_scheduled": this.sessionSettled = false; this.epoch++; break;
+-      case "compaction_start": case "summarization_retry_scheduled": this.sessionSettled = false; this.epoch++; break;
 -      case "message_start": if (object(event.message).role === "assistant") this.clearLiveReply(); break;
 -      case "message_update": this.updateLiveReply(event); break;
 -      case "auto_retry_start": this.clearLiveReply(); this.retrying = true; this.sessionSettled = false; this.epoch++; break;
++      case 'compaction_start': case 'summarization_retry_scheduled':
++        this.sessionSettled = false; this.epoch++;
++        if (event.type === 'compaction_start' || (this.compaction && event.source !== 'branchSummary')) this.compactEvent(event);
++        break;
++      case 'compaction_end': this.compactEvent(event); break;
 +      case "message_start": if (object(event.message).role === "assistant") { this.clearLiveReply(); this.clearLiveTools(); } break;
 +      case "message_update": {
 +        if (!toolUpdate) this.updateLiveReply(event);
@@ -147,28 +231,69 @@ index a1c5aff..b03d755 100644
 +      }
 +      case "auto_retry_start": this.clearLiveTools(); this.clearLiveReply(); this.retrying = true; this.sessionSettled = false; this.epoch++; break;
        case "message_end": if (object(event.message).role === "assistant") this.clearLiveReply(); this.messageEnd(event.message); break;
-       case "agent_end": this.agentEnd(event); break;
+@@ -523,2 +645,3 @@ class PiRun {
+     this.commandDirectory = commandDirectory(resources.commands, text => this.redact(text));
++    this.publishSession({ type: 'commands', commands: this.commandDirectory.commands.slice(0, 2048) });
+     const report = this.events?.resources(config.version, resources.commands,
+@@ -544,2 +667,21 @@ class PiRun {
+   }
++  private async submitCommand(name: unknown) {
++    const match = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/u.exec(this.input.prompt);
++    if (typeof name !== 'string' || match?.[1] !== name || this.input.resources === 'minimal') throw Error('Invalid session command');
++    if (name !== 'compact') {
++      if (!this.commandDirectory?.commands.some(item => item.name === name)) throw Error('Provider command is no longer available');
++      return this.submitPrompt({ message: this.input.prompt, images: imagesFor(this.input.images) });
++    }
++    if (!this.resumeSessionId || this.input.images?.length || this.streaming) throw Error('Compaction requires an idle existing session without images');
++    const previous = this.compactionCount;
++    try {
++      const result = await this.send('compact', match[2] ? { customInstructions: match[2] } : {});
++      if (this.compaction || previous === this.compactionCount) this.compactEvent({ type: 'compaction_end', result, reason: 'manual' });
++      if (!this.streaming) { this.sessionSettled = true; this.epoch++; }
++    } catch (error) {
++      if (this.compaction || previous === this.compactionCount) this.compactEvent({ type: 'compaction_end', reason: 'manual',
++        aborted: !!this.cancellation, errorMessage: String(error) });
++      throw error;
++    }
++  }
+   private async prompt(config: PiLaunchConfig, warm = false) {
+@@ -552,3 +694,4 @@ class PiRun {
+       // An extension can start a turn between leases or during prompt preflight.
+-      await this.submitPrompt({ message: this.input.prompt, images: imagesFor(this.input.images),
++      if (this.input.providerOptions?.command !== undefined) await this.submitCommand(this.input.providerOptions.command);
++      else await this.submitPrompt({ message: this.input.prompt, images: imagesFor(this.input.images),
+         ...(warm ? { streamingBehavior: "followUp" } : {}) });
 diff --git a/src/drivers/pi/adapter/pi-transcript.ts b/src/drivers/pi/adapter/pi-transcript.ts
-index cdcc6e1..52303f9 100644
+index cdcc6e1..7c1c9e2 100644
 --- a/src/drivers/pi/adapter/pi-transcript.ts
 +++ b/src/drivers/pi/adapter/pi-transcript.ts
-@@ -41,7 +41,7 @@ async function filesIn(sessionDir: string, followFile?: string) {
- }
-
+@@ -43,5 +43,21 @@ async function filesIn(sessionDir: string, followFile?: string) {
  type Block = { id?: string; type?: string; text?: string; name?: string; arguments?: unknown };
 -type Entry = { type?: string; timestamp?: string; message?: { role?: string; content?: (Block | null)[] | string; toolName?: string; toolCallId?: string; isError?: boolean; details?: unknown } };
 +type Entry = { type?: string; timestamp?: string; message?: { stopReason?: string; role?: string; content?: (Block | null)[] | string; toolName?: string; toolCallId?: string; isError?: boolean; details?: unknown } };
  type Redact = ReturnType<typeof transcriptRedactor>;
-
+ 
++// A boundary inside a turn must not hide the retained suffix of that turn.
++// Use the most recent complete assistant message before the kept user input.
++export async function lastCompactedMessage(sessionDir: string, file: string, firstKept: string) {
++  const handle = await open(join(sessionDir, file), 'r');
++  try {
++    let offset = 0, last: string | undefined, complete: string | undefined;
++    for await (const line of handle.readLines()) {
++      const entry = JSON.parse(line) as Entry & { id?: string };
++      if (entry.id === firstKept) return entry.message?.role === 'user' ? last : complete;
++      if (entry.type === 'message' && entry.message?.role === 'user') complete = last;
++      if (entry.type === 'message' && entry.message?.role === 'assistant') last = file + ':' + offset;
++      offset += Buffer.byteLength(line) + 1;
++    }
++  } finally { await handle.close(); }
++}
++
  // Pi persists plugin-private arguments and child details. Only project fields the transcript uses.
-@@ -72,7 +72,9 @@ function items(entry: Entry, messageId: string, redact: Redact): ProviderTranscr
-   }
-   if (message.role === "assistant") return blocks.flatMap<ProviderTranscriptItem>(block => {
+@@ -74,3 +90,5 @@ function items(entry: Entry, messageId: string, redact: Redact): ProviderTranscr
      if (block.type === "text" && block.text?.trim()) return [{ at, kind: "text", text: block.text, messageId }];
 -    if (block.type === "toolCall" && block.name) return [{ at, kind: "tool", tool: block.name, args: JSON.stringify(block.arguments ?? {}), messageId, ...(typeof block.id === "string" && block.id ? { callId: block.id } : {}) }];
 +    if (block.type === "toolCall" && block.name) return [{ at, kind: "tool", tool: block.name,
 +      ...(message.stopReason === 'aborted' || message.stopReason === 'error'
 +        ? { toolPhase: 'interrupted' as const, args: '{}' } : { args: JSON.stringify(block.arguments ?? {}) }), messageId, ...(typeof block.id === "string" && block.id ? { callId: block.id } : {}) }];
      return [];
-   });
-   if (message.role !== "toolResult") return [];

@@ -17,8 +17,7 @@ export const configurationSchema = z.object({
   model: modelSchema.optional(), thinking: z.enum(THINKING_LEVELS).optional(),
 }).strict();
 export const configurationFormSchema = z.object({ profile: z.string().trim().max(4096), model: z.string().trim().max(500), thinking: z.enum(["", ...THINKING_LEVELS]) }).strict();
-export const configureInput = z.object({ config: configurationSchema.optional(), clear: z.boolean().optional(), view: z.boolean().optional(), form: configurationFormSchema.optional() }).strict()
-  .refine(value => [value.config !== undefined, value.clear === true, value.form !== undefined].filter(Boolean).length <= 1, "Choose config, form or clear");
+export const configureInput = z.strictObject({ view: z.boolean().optional() });
 export const configureOutput = z.object({ config: configurationSchema, revision: z.string(), effective: effectiveSchema, form: configurationFormSchema }).strict();
 export const modelsInput = z.object({}).strict();
 export const modelsOutput = z.object({
@@ -152,45 +151,23 @@ async function discoverModels(effective: z.infer<typeof effectiveSchema>, option
  * Profile resources remain owned by Pi; this service never changes profile files or starts a process.
  */
 export function createConfiguration(data: string, hostOptions: PiProviderOptions & { thinking?: ThinkingLevel }) {
-  const path = join(data, "configuration.json"), host = { ...hostOptions };
-  let writes = Promise.resolve();
-  async function read(): Promise<Configuration> {
-    await writes;
-    try {
-      const stored = z.object({ config: configurationSchema, revision: z.string() }).strict().parse(JSON.parse(await readFile(path, "utf8")));
-      const config = canonical(stored.config);
-      if (stored.revision !== hash(config)) throw new Error("Invalid revision");
-      return config;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-      throw invalid("Pi 配置记录无效；请修复私有配置后重试。");
-    }
+  const host = { ...hostOptions };
+  let config: Configuration = {};
+  async function validate(values: Record<string, unknown>) {
+    const fields = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== "" && value !== undefined));
+    const parsed = configurationSchema.safeParse(fields);
+    if (!parsed.success) throw invalid("Pi 设置无效，请检查目录、模型和思考强度。");
+    if (parsed.data.profile && !await canonicalDirectory(parsed.data.profile)) throw invalid("配置目录必须是已存在的规范绝对目录，不能使用符号链接。");
+    return canonical(parsed.data);
+  }
+  async function apply(values: Record<string, unknown>) {
+    config = await validate(values);
   }
   async function view(): Promise<ConfigurationView> {
-    const config = await read(), effective = await effectiveConfiguration(config, host);
+    const effective = await effectiveConfiguration(config, host);
     const { warnings: _warnings, ...identity } = effective;
     return { config, effective, revision: hash({ config, effective: identity }),
       form: { profile: config.profile ?? "", model: config.model ?? "", thinking: config.thinking ?? "" } };
-  }
-  async function configure(raw: unknown): Promise<ConfigurationView> {
-    // Parse errors use fixed messages so a rejected credential-bearing value cannot be echoed.
-    const parsed = configureInput.safeParse(raw);
-    if (!parsed.success) throw invalid("Pi 设置无效：请检查目录、模型和思考强度。");
-    const args = parsed.data;
-    if (args.config !== undefined || args.clear || args.form) {
-      const input = args.form ? Object.fromEntries(Object.entries(args.form).filter(([, value]) => value !== "")) : args.clear ? {} : args.config;
-      const result = configurationSchema.safeParse(input);
-      if (!result.success) throw invalid("Pi 设置无效：请检查目录、模型和思考强度。");
-      const config = canonical(result.data);
-      const write = writes.then(async () => {
-        if (config.profile && !await canonicalDirectory(config.profile)) throw invalid("配置目录必须是已存在的规范绝对目录，不能使用符号链接。");
-        await mkdir(data, { recursive: true, mode: 0o700 });
-        await writeJournal(path, { config, revision: hash(config) });
-      });
-      writes = write.catch(() => {});
-      await write;
-    }
-    return view();
   }
   async function archived(revision: string): Promise<ConfigurationView> {
     if (!/^[a-f0-9]{64}$/.test(revision)) throw invalid("Pi 配置版本无效。");
@@ -224,6 +201,6 @@ export function createConfiguration(data: string, hostOptions: PiProviderOptions
     if (current.effective.thinking) options.thinking = current.effective.thinking;
     return { ...current, options };
   }
-  return { configure, models: async () => discoverModels((await view()).effective, host), snapshot, archive,
+  return { apply, validate, view, models: async () => discoverModels((await view()).effective, host), snapshot, archive,
     expectedVersion: host.expectedVersion ?? "1.5.2" };
 }

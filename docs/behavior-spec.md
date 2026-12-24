@@ -13,7 +13,7 @@
 
 - **职责范围**：登记本地 Pi Provider，提供健康、会话启动、状态、注入、取消、释放、历史、原生 RPC、单次 completion 及配置和检查接口。配置采用普通 owner 工具及声明式 Settings，由 Web 渲染。另提供可选浏览器截图工具。
 - **明确非目标（Out of Scope）**：Run 排队、审批策略、预算结算和对话页面由 kernel 或消费应用负责。共享 Pi 驱动与传输能力的细则见 `chrona-provider-kit/docs/behavior-spec.md`。
-- **合同依据**：`module.json`、`schema.ts`、`registration.ts`、`application.ts`、`configuration.ts`，以及 Chrona `packages/contracts/src/steward/agent-provider.ts`、`local-runtime.ts` 中的 Provider 合同。
+- **合同依据**：`module.config.ts`、`schema.ts`、`registration.ts`、`application.ts`、`configuration.ts`，以及 Chrona `packages/contracts/src/steward/agent-provider.ts`、`local-runtime.ts` 中的 Provider 合同。
 
 ## 2. 核心功能预期表现表
 
@@ -21,9 +21,8 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | PI-001 | 普通应用已激活 | 登记 Provider、查询 `health` | 登记 `pi`，协议 v1，声明会话、completion、native、图像、交互、恢复和实时历史能力；返回结构化健康状态。发行产物包含健康检查所需的默认扩展 | Pi 未配置或宿主不可用时仍可登记，`available:false`、`complete:false`，公开错误隐藏私有原因 | `Unit` `application.bun.test.ts` — `manifest is an ordinary pi app with structural kernel tools and owner settings`、`an optional unconfigured Pi application registers and reports unavailable health without leaking factory errors`；`Integration` `integration/agent-build-contract.bun.test.ts`（`[PI-001]`） | `tested` |
 | PI-002 | 已激活应用及受路由约束的调用者 | 调用执行端点或 `configure` | 执行端点仅供 kernel，普通设置经已准入的 owner 调用 | 未获相应调用资格返回 `forbidden`，无启动副作用 | `Unit` `application.bun.test.ts` — `execution is kernel-only and settings require a routed owner call` | `tested` |
-| PI-003 | 存在继承配置与可选 owner 覆盖 | `configure` 查看、写入或清除 | 返回 `config`、`revision`、`effective`、`form`；显式覆盖优先于宿主，再继承 Pi profile；清除恢复继承 | 无效替换返回 `invalid`，保留原保存结果；持久配置损坏显式失败 | `Unit` `configuration.bun.test.ts` — `profile defaults, host values, owner overrides and clear have explicit precedence`、`invalid Pi configuration replacements leave the previously saved revision readable`、`persisted corruption is explicit and does not silently restore defaults` | `tested` |
-| PI-004 | 已有设置表单 | `settings` 读取、写入部分字段 | 返回版本 1 的字段、值及提示；省略字段保留，空字段恢复继承 | 无效 thinking 不覆盖已有设置 | `Unit` `application.bun.test.ts` — `settings deltas preserve omitted overrides and empty fields restore inheritance` | `tested` |
-| PI-005 | 两个设置修改同时进行 | 并发写入不同字段 | 两个有效字段变更均保留 | 任一失败不得使已成功的独立修改丢失 | `Unit` 待实现及验证；`application.bun.test.ts` — `concurrent settings writes preserve both disjoint deltas` 当前为 `test.skip`，源码注释确认存在丢失修改 | `planned` |
+| PI-003 | 代际声明 Pi 配置 | 登记及读取 `configure` | 声明列出思考强度的全部可选值和留空语义。在线修改 profile、模型和思考强度后原实例重新登记，声明值优先，省略时使用 Pi 默认值。返回生效配置、版本和来源 | 无效配置拒绝登记，已接收任务仍按原版本执行 | `Unit` `configuration.bun.test.ts` | `implemented` |
+| PI-004 | 已有设置表单 | 读取或校验 `settings` | 返回版本 1 的字段、值及提示，校验候选不会改动当前配置或登记 | 不通过工具直接改写生效配置 | `Unit` `application.bun.test.ts` | `implemented` |
 | PI-006 | 已选择本地 profile | 调用 `models` | 返回经校验的模型选项及来源；无需执行模型 | 缺少可选的 `models.json` 时继续使用其余模型来源。不可用或无效目录数据以可见警告和有效的剩余选项呈现，排除敏感配置 | `Unit` `configuration.bun.test.ts`（`[PI-006]`） | `tested` |
 | PI-007 | Run 或 completion 已获得配置 revision | 更新设置后开始原有或新操作 | 已准入操作保持原 revision 的模型、thinking 与 profile；新操作按新 revision 启动 | 缺失或未知 revision 返回 `invalid` 或 `unavailable`，禁止以当前设置代替 | `Unit` `application.bun.test.ts` — `queued launches and completions keep their admitted revision while new registrations advance` | `tested` |
 | PI-008 | 设置已保存但登记暂失败 | 刷新设置 | 重试已保存的同一 revision，再向 kernel 发布 | 首次登记失败返回 `unavailable`；重试继续使用原登记内容 | `Unit` `application.bun.test.ts` — `failed configuration registration retries its archived revision before advertising it` | `tested` |

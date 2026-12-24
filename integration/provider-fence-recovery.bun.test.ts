@@ -53,13 +53,13 @@ async function fixture({ activated = false, stage = "unknown", fenceApplication 
   const string = { type: "string" }, object = { type: "object", properties: {} };
   const startProperties = Object.fromEntries(["operationId", "runId", "token", "lane", "cwd", "sessionDir", "prompt", "systemPrompt", "resources", "callbacks", "model", "configurationRevision"].map(key => [key, string]));
   Object.assign(startProperties, { sessionId: { type: ["string", "null"] }, deadline: { type: ["string", "null"] }, providerOptions: object, searchTools: { type: "boolean" }, images: { type: "array", items: object }, tools: { type: "array", items: object }, hostPaths: { type: "array", items: string } });
-  const manifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: backend.name, entry: "index.ts", tests: ["test.ts"], activated, uses: ["agent.register"], effects: [], tools: Object.values(declaration.endpoints).map(name => ({ name, description: name, visibility: ["kernel"], parameters: { type: "object", properties: name === "health" ? {} : name === "start" ? startProperties : { operationId: string } }, output: {} })) });
+  const manifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: backend.name, entry: "index.ts", tests: ["test.ts"], register: activated, requires: { "kernel.lifecycle": "^1.1.0" }, uses: ["agent.register"], effects: [], tools: Object.values(declaration.endpoints).map(name => ({ name, description: name, visibility: ["kernel"], parameters: { type: "object", properties: name === "health" ? {} : name === "start" ? startProperties : { operationId: string } }, output: {} })) });
   backend.activeHash = await installTestModuleVersion(ports, backend, manifest);
   const backendCaller = { kind: "module" as const, module: backend.name, moduleId: backend.id, hash: backend.activeHash! };
   await registerAgentProvider(ports, workspaceId, backendCaller, declaration);
-  const app = await db.module.create({ data: { workspaceId, name: "entry-app", activeHash: "app-v1" } });
+  const app = await db.module.create({ data: { workspaceId, name: "entry-app" } });
   const appManifest = moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: app.name, entry: "index.ts", tests: ["test.ts"], keepAlive: true, effects: [], uses: ["agent.run", "agent.stop"], model: { tier: "any", maxCalls: 2, maxOutputTokens: 20 } });
-  await db.moduleVersion.create({ data: { moduleId: app.id, hash: app.activeHash!, manifest: appManifest, source: "user", status: "approved", intent: {}, report: {} } });
+  app.activeHash = await installTestModuleVersion(ports, app, appManifest);
   const caller = { kind: "module" as const, module: app.name, moduleId: app.id, hash: app.activeHash! };
   const admitted = await agent.handle({ ports, workspaceId, caller, call: { id: "original-run", key: "original-run" } }, "run", { prompt: "offline recovery" }) as { runId: string };
   const claimed = stage === "queued" ? null : await createRuns(ports, workspaceId).claimNext("background");
@@ -77,12 +77,10 @@ async function fixture({ activated = false, stage = "unknown", fenceApplication 
 
 test.skipIf(process.platform !== "linux")("cold actual Pi SDK rejects fenced activation yet reconciles only the original host's descendant-stop receipt", async () => {
   const f = await fixture({ activated: true });
-  const data = join(f.ports.dataDir, "platform/data", f.backend.id), profile = join(data, "profile");
-  await mkdir(profile, { recursive: true });
+  const data = join(f.ports.dataDir, "platform/data", f.backend.id, ".chrona-resources/provider");
+  await mkdir(data, { recursive: true });
   await mkdir(join(data, "operations"));
   await mkdir(join(f.ports.dataDir, "platform", "host-stops"), { recursive: true });
-  await writeFile(join(profile, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "fixture" }));
-  await writeFile(join(data, "pi-host.json"), JSON.stringify({ command: "/must-not-launch-pi", agentDir: profile, chronaExtension: "/fixture/bridge", agentUrl: "http://fixture.invalid" }), { mode: 0o600 });
   const generation = "a".repeat(64), key = createHash("sha256").update(JSON.stringify(f.run.id)).digest("hex");
   const journal = join(data, "operations", `${key}.json`), stopReceipt = join(f.ports.dataDir, "platform", "host-stops", `${generation}.json`);
   await writeFile(journal, JSON.stringify({ digest: "c".repeat(64), hostGeneration: generation }), { mode: 0o600 });
@@ -95,7 +93,7 @@ test.skipIf(process.platform !== "linux")("cold actual Pi SDK rejects fenced act
     const child = Bun.spawn([process.execPath, "--no-install", "--preload", join(sdk, "chrona-sdk-loader.ts"), join(import.meta.dir, "../runtime.ts")], {
       cwd: join(import.meta.dir, "../../Chrona"), stdin: "ignore", stdout: "ignore", stderr: "pipe",
       env: { ...process.env, CHRONA_SDK: sdk, CHRONA_IPC_ENDPOINT: input.ipcEndpoint, CHRONA_IPC_TOKEN: input.ipcToken, CHRONA_DATA: input.dataDir,
-        CHRONA_MODULE_BINDINGS: "{}", CHRONA_HOST_GENERATION: "b".repeat(64), CHRONA_HOST_STOP_RECEIPT: join(f.ports.dataDir, "platform", "host-stops", "b".repeat(64) + ".json") },
+        CHRONA_RESOURCES: JSON.stringify({ provider: { kind: "tree", area: "data" } }), CHRONA_MODULE_BINDINGS: "{}", CHRONA_HOST_GENERATION: "b".repeat(64), CHRONA_HOST_STOP_RECEIPT: join(f.ports.dataDir, "platform", "host-stops", "b".repeat(64) + ".json") },
     });
     children.push(child);
     return { pid: child.pid, exited: child.exited.then(code => ({ code, signal: null })), stderr: () => "", kill: () => { child.kill(); } };
@@ -103,7 +101,7 @@ test.skipIf(process.platform !== "linux")("cold actual Pi SDK rejects fenced act
   // The production SDK preserves the forbidden category for failed registration,
   // so the supervisor treats activation rejection as a nonfatal handler response.
   const now = f.ports.now().toISOString();
-  await expect(moduleSupervisor(f.ports).deliver(f.backend.id, f.binding.hash, { now, params: {}, trigger: { kind: "activated", id: "activated", firedAt: now } })).rejects.toMatchObject({ code: "forbidden" });
+  await expect(moduleSupervisor(f.ports).deliver(f.backend.id, f.binding.hash, { now, params: {}, trigger: { kind: "register", id: "register", firedAt: now } })).rejects.toMatchObject({ code: "forbidden" });
   expect(await f.control("status")).toMatchObject({ operationId: f.run.id, outcome: null, failure: true });
   await expect(f.control("release")).rejects.toMatchObject({ code: "conflict" });
   await reconcileAgentStops(f.ports, f.workspaceId);
@@ -127,5 +125,5 @@ test.skipIf(process.platform !== "linux")("cold actual Pi SDK rejects fenced act
   expect(await f.db.providerLaunch.count({ where: { runId: f.run.id } })).toBe(1);
   expect(children).toHaveLength(2);
   expect(children[1]!.exitCode).toBeNull();
-  expect(await f.db.moduleRun.count({ where: { moduleId: f.backend.id, triggerId: "activated", error: { not: null } } })).toBe(1);
+  expect(await f.db.moduleRun.count({ where: { moduleId: f.backend.id, triggerId: "register", error: { not: null } } })).toBe(1);
 });

@@ -1,6 +1,6 @@
 # Pi Provider
 
-`pi` is an independently maintained Chrona app. On activation, it registers with `agent.register` and adds the Pi Settings page through Web's `page-set`. Execution tools are visible only to the kernel. Configuration and local model options are visible to the owner, whose access is verified by the standard app router.
+`pi` is an independently maintained Chrona app. On activation, it registers with `agent.register`. Execution tools are visible only to the kernel. Configuration and local model options are visible to the owner, whose access is verified by the standard app router.
 
 The app owns `createPiProvider`, process operation receipts, stop coordination, and Pi configuration selection. The kernel owns Run admission, budgets, capabilities, Provider identity binding, and callback authorization. The `adapter/` directory implements Pi's process protocol. Pi uses standard app admission and runs without a Pi import in the kernel.
 
@@ -11,16 +11,16 @@ Run from the repository root with an npm-compatible registry serving the locked 
 ```sh
 bun install --frozen-lockfile
 bun run typecheck
-bun build.ts
+chrona package prepare . --cache ../package-inputs/cache
+chrona package build . ../release/pi --cache ../package-inputs/cache
 bun test .
-bun test.ts
 ```
 
-The app directory also supports `bun run build` and `bun run test`. The test script builds first, then runs the full fake-Provider suite and the author checks shipped with the release. The build produces `module.json`, `runtime.js`, `test.js`, and the import entry point. The release includes the editable TypeScript, build recipe and lockfile. Chrona installs the locked packages before rebuilding the runtime and extension bundles. Tests use fake adapters and temporary directories. Runtime checks exercise source and release artifacts in Bun subprocesses without launching a real Pi session or contacting models or accounts.
+The release contains the bundled provider, its offline checks and both local extensions. Source integration tests use the sibling `release/pi` package and simulated Pi processes.
 
 ## Runtime contract
 
-The registration ID is `pi` and the protocol version is `1`. Registered execution endpoints are `health`, `start`, `status`, `inject`, `abort`, `release`, `transcript`, `native`, and `complete`. The configuration tool is `configure` and the page is `settings`. The registered `configuration.revision` is a SHA-256 digest of the effective non-sensitive configuration. The app persists the archived configuration before advertising its revision, re-registers after saving or clearing settings, and periodically retries transient registration failures. See `schema.ts` and the generated manifest for exact inputs and outputs.
+The registration ID is `pi` and the protocol version is `1`. Registered execution endpoints are `health`, `start`, `status`, `inject`, `abort`, `release`, `transcript`, `native`, and `complete`. The `settings` and `configure` tools expose the selected configuration for reading. The registered `configuration.revision` is a SHA-256 digest of the effective non-sensitive configuration. The app persists the archived configuration before advertising its revision, registers each selected generation, and periodically retries transient registration failures. See `schema.ts` and the generated manifest for exact inputs and outputs.
 
 Endpoints take structured camelCase fields. `start` uses the shared `runtimeStartSchema` and requires the kernel-issued `callbacks` UUID and `configurationRevision`. The app persists the full start request digest and operation receipt before launching the process. Callbacks go to `runtime-callback.event({callbackId,event})`. The app uses the authenticated module identity and the fixed callback destination. `native` dispatches to the existing operation's `handle.native(request)`, preserving the JSON fields and using the same process.
 
@@ -34,10 +34,6 @@ Completions use the same `abort/status/release` endpoints. The app passes an opt
 
 ## Pi configuration for the service user
 
-The app reads executable, resource, and model environment settings from `pi-host.json` in its private data directory. Run startup receives tool definitions and delegation references. The Pi subprocess requests tool calls over a local channel, and the app invokes them through the SDK with that delegation. `bun build.ts` generates the default tool extension at `adapter/resources/chrona-tools.mjs`. See [Development and startup configuration](DEVELOPMENT.md). The app can register and show its settings before an executable is configured. Health checks report execution availability.
-
-The owner can set `profile`, `model`, and `thinking` through `configure`, or restore inherited values with `clear:true`. Both `config` and the page `form` replace the whole set of overrides. Empty form values inherit defaults. Pi's reasoning levels are `off/minimal/low/medium/high/xhigh/max`. Saving settings leaves model execution and the resources in the Pi configuration directory untouched.
-
-The directory is selected in this order: the owner's choice, the host's `agentDir`, the service environment's `PI_CODING_AGENT_DIR`, and the service user's `~/.pi/agent`. An explicitly selected directory must already exist and be an absolute canonical path. The health check and adapter verify availability. An inherited default directory retains Pi's usual first-run creation behavior. Model and reasoning effort follow the owner override, host value, selected directory's `settings.json` defaults, and Pi's own defaults. The UI shows the actual source. The service user can differ from the interactive user. Pi continues to manage skills, extensions, prompt templates, and context in that directory.
+Declare the executable, workspace, profile, model and thinking level in the module settings. The generation selects the effective values. Empty overrides inherit Pi defaults. The settings tools show effective values and their sources. Each admitted task retains its configuration revision in the provider data tree. Credentials stay in the selected Pi profile. See [Development and startup configuration](DEVELOPMENT.md).
 
 `models` reads model IDs from `models.json` and `settings.json` in the selected directory offline and returns up to 500 IDs. It reads only those files and returns IDs without credentials, endpoints, request headers, or arbitrary display names. The files are opened without following symlinks, with a 1 MiB limit per file. Enter a model ID directly if it is absent from the list. Refresh after saving a directory change. The adapter determines account and model availability at execution time.

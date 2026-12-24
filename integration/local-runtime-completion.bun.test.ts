@@ -15,7 +15,7 @@ import { testModuleProcess } from "../../Chrona/packages/kernel/src/__testing__/
 import { testDb } from "../../Chrona/packages/kernel/src/__testing__/test-db";
 import type { StewardPorts } from "../../Chrona/packages/kernel/src/ports";
 import { createPiApplication, REGISTRATION } from "../application";
-import { manifest } from "../build";
+import manifest from "../../release/pi/module.json";
 import "../../Chrona/packages/kernel/src/modules/module-effects";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -64,12 +64,12 @@ else console.log(JSON.stringify({type:'message_end',message:{role:'assistant',mo
   });
   const ports: StewardPorts = { db, dataDir, publicUrl: null, now: () => new Date(), sandbox: { available: true, isolated: false, startModule: peer.startModule } };
   cleanups.push(async () => { acceptClosure(); await application.stop().catch(() => {}); await moduleSupervisor(ports).stop(); await db.$disconnect(); await rm(dataDir, { recursive: true, force: true }); await rm(dirname(databases.find(row => row.name === "main")!.file), { recursive: true, force: true }); });
-  const backend = await db.module.create({ data: { workspaceId, name: "pi", status: "active", activeHash: "pi-v1" } });
-  backend.activeHash = await installTestModuleVersion(ports, backend, moduleManifestSchema.parse(manifest()));
+  const backend = await db.module.create({ data: { workspaceId, name: "pi" } });
+  backend.activeHash = await installTestModuleVersion(ports, backend, moduleManifestSchema.parse(manifest));
   const declaration: AgentProviderRegistration = { ...REGISTRATION, configuration: { ...REGISTRATION.configuration!, revision: settings.revision } };
   await registerAgentProvider(ports, workspaceId, { kind: "module", module: "pi", moduleId: backend.id, hash: backend.activeHash! }, declaration);
-  const callerModule = await db.module.create({ data: { workspaceId, name: "completion-caller", status: "active", activeHash: "caller-v1" } });
-  await db.moduleVersion.create({ data: { moduleId: callerModule.id, hash: callerModule.activeHash!, manifest: moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: callerModule.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["agent.run", "agent.stop", "agent.read"], model: { tier: "any", maxCalls: 2, maxOutputTokens: 20 } }), source: "user", status: "approved", intent: {}, report: {} } });
+  const callerModule = await db.module.create({ data: { workspaceId, name: "completion-caller" } });
+  callerModule.activeHash = await installTestModuleVersion(ports, callerModule, moduleManifestSchema.parse({ manifestVersion: 1, version: "0.1.0", name: callerModule.name, entry: "index.ts", tests: ["test.ts"], effects: [], keepAlive: true, uses: ["agent.run", "agent.stop", "agent.read"], model: { tier: "any", maxCalls: 2, maxOutputTokens: 20 } }));
   const caller = { kind: "module" as const, module: callerModule.name, moduleId: callerModule.id, hash: callerModule.activeHash! };
   const invoke = (name: string, args: Record<string, unknown>, key = name) => agent.handle({ ports, workspaceId, caller, call: { id: key, key }, run: { eventKey: "execution:completion" } }, name, args);
   const admitted = await invoke("run", { kind: "completion", prompt: "private prompt", providerOptions: { maxOutputTokens: 10 } }, "admit") as { runId: string };

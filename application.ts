@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createWorktreeTool, inspectWorkspace, requireChatWorktreeCaller, workspaceArgs } from "@chrona-org/provider-kit/transport/workspace";
 import { createDirectoryBrowser } from "@chrona-org/provider-kit/transport/directories";
 import { fileReadArgs, readBoundedFile } from "@chrona-org/provider-kit/transport/files";
+import { piSessionCommands } from '@chrona-org/provider-kit/drivers/pi/adapter/pi-provider';
 import { createPreviewBridge, readPreview } from "@chrona-org/provider-kit/transport/preview-bridge";
 import { directoryArgs } from "@chrona-org/provider-kit/transport/remote-protocol";
 import { ProviderError } from "@chrona-org/provider-kit/shell/operations";
@@ -14,7 +15,7 @@ import { Buffer } from "node:buffer";
 import { createConfiguration, launchConfiguration, THINKING_LEVELS, type ConfigurationSnapshot, type ThinkingLevel } from "./configuration";
 import { createPiOperations, PiError } from "./operations";
 import type { PrepareCompletion } from "./completions";
-import { toolSchemas, settingsInput, isTool, runOptionsSchema, type ToolName } from "./schema";
+import { toolSchemas, isTool, runOptionsSchema, type ToolName } from "./schema";
 import { createPiToolProgress, projectPiSubagents } from "@chrona-org/provider-kit/drivers/pi/adapter/subagent-transcript";
 
 import { createRegistration, REGISTRATION } from "./registration";
@@ -65,6 +66,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
       },
       events: {
         async output(value) { await event(callbacks, { kind: "output", value }); },
+        async session(value) { await event(callbacks, { kind: 'session', value }); },
         async raw(value) {
           tools.receive(value);
           await event(callbacks, { kind: "raw", value: value as Extract<RuntimeEvent, { kind: "raw" }>["value"] });
@@ -101,7 +103,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
       throw new PiError("invalid", "Restricted Pi launch requires a new conversation with minimal resources and a deadline");
     }
     if (request.model && overrides.model && request.model !== overrides.model) throw new PiError("conflict", "Pi model conflicts with the kernel-pinned model");
-    const selected = { ...snapshot.options, ...overrides, configurationRevision: request.configurationRevision, ...(request.model ? { model: request.model } : {}) };
+    const { command: _sessionCommand, ...launchOverrides } = overrides;
+    const selected = { ...snapshot.options, ...launchOverrides, configurationRevision: request.configurationRevision, ...(request.model ? { model: request.model } : {}) };
     const provider = createProvider(selected), tools = createPiToolProgress();
     const input = runInput({ ...request, ...(overrides.chronaRestrictedDelegation && overrides.model ? { model: overrides.model } : {}), providerOptions: {
       ...(snapshot.effective.thinking ? { thinking: snapshot.effective.thinking } : {}), ...overrides,
@@ -169,6 +172,10 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (query === 'template' && version === 1 && operationId) {
       const { name } = z.strictObject({ name: z.string().min(1).max(128) }).parse(args);
       return { query, version, data: await operations.template(operationId, name) };
+    }
+    if (query === 'commands' && version === 2 && !operationId) {
+      await configuration.snapshot(configurationRevision);
+      return { query, version, data: { commands: piSessionCommands } };
     }
     if (query === "commands" && version === 1 && operationId) {
       z.strictObject({}).parse(args);
@@ -259,9 +266,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
     const args = toolSchemas[name][0].parse(raw);
     let result: unknown;
     if (name === "settings") {
-      const { action, values } = settingsInput.parse(args);
-      const current = await registration.configure({ view: true });
-      const configured = action === "write" ? await registration.configure({ form: { ...current.form, ...values } }) : current;
+      const configured = await configuration.view();
+      if ("action" in args && args.action === "validate" && "values" in args) await configuration.validate({ ...configured.form, ...args.values });
       const models = await configuration.models();
       result = { version: 1, banners: [{ tone: "info", text: `配置目录来源 ${configured.effective.profileSource} · Pi CLI ${models.executable}` }, ...[...new Set([...configured.effective.warnings, ...models.warnings])].map(text => ({ tone: "warning", text }))],
         sections: [{ id: "pi", title: "Pi 本地配置", fields: [
@@ -269,7 +275,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
           { key: "model", kind: "select", label: "默认模型", allowCustom: true, options: models.options, placeholder: configured.effective.model ?? undefined },
           { key: "thinking", kind: "select", label: "思考强度", options: THINKING_LEVELS.map(value => ({ value, label: value })) },
         ] }], values: configured.form };
-    } else if (name === "configure") result = await registration.configure(args);
+    } else if (name === "configure") result = await configuration.view();
     else if (name === "models") result = await configuration.models();
     else if (name === "inspect") result = await query(args as z.infer<typeof providerInspectInput>);
     else if (name === "start") result = await operations.start(args);
@@ -281,7 +287,7 @@ export function createPiApplication({ data, options, createProvider, call }: App
     if (name === "transcript" && Buffer.byteLength(JSON.stringify(parsed)) > PI_TRANSCRIPT_MAX_BYTES) throw Object.assign(new Error("Pi transcript exceeds its reply bound"), { code: "too_large" });
     return parsed;
   }
-  async function activate() { await registration.activate(); return {}; }
+  async function activate(values?: Record<string, unknown>) { await registration.activate(values); return {}; }
   async function refreshSettings() { await registration.refresh(); }
   async function stop() { previews.stop(); await operations.stop(); }
   return { handle, activate, refreshSettings, stop };

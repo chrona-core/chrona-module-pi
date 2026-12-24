@@ -1,42 +1,18 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PI_MODEL_ENVIRONMENT_KEYS, type PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
-import { THINKING_LEVELS } from "@chrona-org/provider-kit/contracts";
-import { z } from "zod";
+import type { PiProviderOptions } from "@chrona-org/provider-kit/drivers/pi/adapter/index";
 
-const hostConfigurationSchema = z.object({
-  command: z.string().optional(), agentDir: z.string().optional(), expectedVersion: z.string().optional(),
-  model: z.string().optional(), thinking: z.enum(THINKING_LEVELS).optional(), resourcesFile: z.string().optional(),
-  executionMode: z.enum(["trusted-local", "required-isolation"]).optional(),
-  chronaExtension: z.string().optional(), webExtension: z.string().nullable().optional(), browserExtension: z.string().nullable().optional(),
-  agentUrl: z.string().url().optional(), workspaceRoot: z.string().optional(), processHelper: z.string().optional(),
-  idleTimeoutMs: z.number().int().positive().optional(), nativeTimeoutMs: z.number().int().positive().optional(),
-  environment: z.record(z.string(), z.string()).optional(),
-}).strict();
-
-export async function readPiHostConfiguration(dataDir: string): Promise<PiProviderOptions> {
-  const path = resolve(dataDir, "pi-host.json");
-  let raw: unknown;
-  try { raw = JSON.parse(await readFile(path, "utf8")); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`Pi configuration could not be read: ${path}`, { cause: error });
-    const command = Bun.which("pi");
-    if (!command) console.error(JSON.stringify({ component: "pi", event: "host_configuration_absent", error: "pi is not available on PATH" }));
-    raw = command ? { command } : {};
-  }
-  const { environment, ...options } = hostConfigurationSchema.parse(raw);
-  for (const key of PI_MODEL_ENVIRONMENT_KEYS) {
-    const value = environment?.[key];
-    if (value !== undefined) process.env[key] = value;
-  }
+export function piOptions(data: string, params: Record<string, unknown>): PiProviderOptions {
+  const command = String(params.command || "").trim();
+  if (command && !isAbsolute(command)) throw new Error("Expected an absolute Pi command path");
   return {
+    command: command || Bun.which("pi") || "",
+    expectedVersion: params.expectedVersion ? String(params.expectedVersion) : undefined,
+    resourcesFile: params.resourcesFile ? String(params.resourcesFile) : undefined,
     chronaExtension: fileURLToPath(new URL("./adapter/resources/chrona-tools.mjs", import.meta.url)),
     browserExtension: fileURLToPath(new URL("./adapter/resources/browser-tools.mjs", import.meta.url)),
-    workspaceRoot: resolve(dataDir, "workspaces"),
+    workspaceRoot: String(params.workspaceRoot || resolve(data, "workspaces")),
     processHelper: process.env.CHRONA_PROCESS_HELPER,
     executionMode: "trusted-local",
-    command: "",
-    ...options,
   };
 }

@@ -19,19 +19,22 @@ async function consumer(f: Fixture, name: string, uses = ["agent.run", "agent.re
   return { ...kernelOrigin(f.workspaceId), caller: { kind: "module" as const, module: name, moduleId: module.id, hash } };
 }
 
-test("ordinary Pi settings validate replacement, clear overrides and re-register configuration revisions", async () => {
+test("Pi settings come from a generation and direct replacements are rejected", async () => {
   const f = await agentFixture();
   try {
     const configure = async (args: unknown) => (await callSync(f.ports, owner(f), "pi.configure", args)).output as { config: unknown; revision: string; effective: unknown };
     const initial = await configure({});
-    expect(initial).toMatchObject({ config: {}, effective: { profile: join(f.root, "profile"), profileSource: "host.agentDir" } });
+    const profile = join(f.root, "profile");
+    expect(initial).toMatchObject({ config: { profile }, effective: { profile, profileSource: "configuration" } });
     const config = { model: "fake/fast", thinking: "low" };
-    const configured = await configure({ config });
+    await f.selectSettings(config);
+    const configured = await configure({});
     expect(configured).toMatchObject({ config, effective: { model: "fake/fast", modelSource: "configuration", thinking: "low" } });
     expect(configured.revision).not.toBe(initial.revision);
     await expect(configure({ config: { model: "" } })).rejects.toMatchObject({ code: "invalid" });
     expect(await configure({})).toEqual(configured);
-    expect(await configure({ clear: true })).toMatchObject({ config: {}, revision: initial.revision });
+    await f.selectSettings();
+    expect(await configure({})).toMatchObject({ config: { profile }, revision: initial.revision });
     const provider = await f.ports.db.agentProvider.findUniqueOrThrow({ where: { workspaceId_id: { workspaceId: f.workspaceId, id: "pi" } } });
     expect(provider.declaration).toMatchObject({ configuration: { tool: "settings", revision: initial.revision } });
     expect(await f.ports.db.moduleCall.count({ where: { method: "model" } })).toBe(0);
@@ -45,7 +48,8 @@ test("Pi configure accepts matching uses and rejects undeclared, stale, forged, 
     const wildcard = await consumer(f, "config-owner", ["*"]), exact = await consumer(f, "config-exact", ["pi.configure"]);
     const ordinary = await consumer(f, "config-reader", ["pi.models"]);
     const config = { model: "fake/fast", thinking: "low" };
-    expect((await callSync(f.ports, wildcard, "pi.configure", { config })).output).toMatchObject({ config });
+    await f.selectSettings(config);
+    expect((await callSync(f.ports, wildcard, "pi.configure", {})).output).toMatchObject({ config });
     expect((await callSync(f.ports, exact, "pi.configure", {})).output).toMatchObject({ config });
     expect((await callSync(f.ports, owner(f), "config-owner.configure-pi", {})).output).toMatchObject({ config });
     const foreignWorkspace = await f.ports.db.workspace.create({ data: { name: "foreign-config" } });
@@ -69,7 +73,7 @@ test("Pi configure accepts matching uses and rejects undeclared, stale, forged, 
   } finally { await f.close(); }
 }, 30000);
 
-test("queued launches and context continuations retain the admitted configuration and selected profile", async () => {
+test("[PI-007] [KERNEL-226] online reload preserves queued launches and context continuations on their admitted profile", async () => {
   const f = await agentFixture();
   try {
     await f.ports.db.run.update({ where: { id: f.input.runId }, data: { status: "cancelled", stopStatus: "confirmed" } });
@@ -77,7 +81,19 @@ test("queued launches and context continuations retain the admitted configuratio
     const call = async (tool: string, args: unknown, key: string) => (await callSync(f.ports, caller, "agent." + tool, args, { key })).output as { runId: string; contextId: string };
     const oldProfile = join(f.root, "old-profile"), newProfile = join(f.root, "new-profile");
     await mkdir(oldProfile); await mkdir(newProfile);
-    const configure = async (profile: string, model: string) => (await callSync(f.ports, owner(f), "pi.configure", { config: { profile, model, thinking: "low" } })).output as { revision: string };
+    const configure = async (profile: string, model: string) => {
+      const current = (await callSync(f.ports, owner(f), "modules.compatibility", { currentGeneration: true })).output as {
+        generation: { baseline: string; last: { revision: string } } };
+      const generation = { baseline: current.generation.baseline, revision: current.generation.last.revision,
+        change: { name: "pi", settings: { profile, model, thinking: "low" } } };
+      const preview = (await callSync(f.ports, owner(f), "modules.compatibility", { generation })).output as { generation: { planId: string } };
+      const registrations = () => f.ports.db.moduleRun.count({ where: { moduleId: f.module.id, triggerId: "register", exitCode: 0 } });
+      const before = await registrations();
+      await callSync(f.ports, owner(f), "modules.switch", { generation, planId: preview.generation.planId }, { key: crypto.randomUUID() });
+      for (let i = 0; i < 150 && await registrations() === before; i++) await Bun.sleep(20);
+      expect(await registrations()).toBe(before + 1);
+      return (await callSync(f.ports, owner(f), "pi.configure", {})).output as { revision: string };
+    };
     const old = await configure(oldProfile, "fake/old");
     const request = { providerId: "pi", prompt: "Offline pinned settings", lane: "background" };
     for (const forged of [{ configurationRevision: "forged" }, { config: { profile: newProfile, model: "fake/forged" } }]) {
