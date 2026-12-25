@@ -229,20 +229,21 @@ test("queued launches and completions keep their admitted revision while new reg
   expect(f.calls.at(-1)).toMatchObject({ target: "agent.register", args: { configuration: { revision: cleared.revision } } });
   f.finish(); f.finish(1); await f.application.stop();
 });
-test("failed configuration registration retries its archived revision before advertising it", async () => {
-  const f = await setup(); let failing = true;
-  const registrations: Record<string, unknown>[] = [];
-  const app = createPiApplication({ data: f.data, options: { agentDir: f.profile, chronaExtension: "/host/bridge", agentUrl: "http://host/runtime" },
-    createProvider() { throw new Error("must not launch"); }, async call(target, args) {
-      if (target === "agent.register") { registrations.push(args); if (failing) return { error: "not available" }; }
-      return {};
-    },
-  });
-  await expect(app.activate({ model: "retry/model" })).rejects.toMatchObject({ code: "unavailable" });
-  const revision = (registrations[0]!.configuration as { revision: string }).revision;
-  expect(await readFile(join(f.data, "configuration-revisions", `${revision}.json`), "utf8")).toContain("retry/model");
-  failing = false; await app.refreshSettings();
-  expect(registrations).toHaveLength(2); expect(registrations[1]).toEqual(registrations[0]);
+test("[PI-008] [KERNEL-208] failed registration propagates and the next register event publishes the same archived revision", async () => {
+  let failing = false;
+  const { application, calls, data } = await setup(async () => failing ? { error: "not available" } : {});
+  const settings = { model: "retry/model" };
+  failing = true;
+  await expect(application.activate(settings)).rejects.toMatchObject({ code: "unavailable" });
+  const revision = (calls[0]!.args.configuration as { revision: string }).revision;
+  expect(await readFile(join(data, "configuration-revisions", `${revision}.json`), "utf8")).toContain(settings.model);
+  failing = false;
+  expect(await application.handle("configure", {}, owner, "read")).toMatchObject({ revision });
+  expect(calls).toHaveLength(1);
+  await application.activate(settings);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual(calls[0]);
+  await application.stop();
 });
 test("[CHAT-080] [CHAT-088] [PI-028] Pi registers run commands and resolves only the selected live operation", async () => {
   const f = await setup();

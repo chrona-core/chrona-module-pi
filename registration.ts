@@ -31,9 +31,5 @@ export function createRegistration(configuration: ReturnType<typeof createConfig
       return manager.register();
     });
   }
-  async function refresh() {
-    try { await manager.refresh(); }
-    catch { console.error("Pi 提供方配置登记失败，稍后重试"); }
-  }
-  return { activate, refresh };
+  return { activate };
 }

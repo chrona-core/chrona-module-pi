@@ -22,7 +22,6 @@ on("tool", async event => {
   try { return { result: await instance(event.params).handle(event.id, event.args, event.caller, event.call?.id) }; }
   catch (error) { const safe = publicError(error); throw new ModelError(safe.code, safe.message); }
 });
-setInterval(() => void application?.refreshSettings(), 60_000).unref();
 let stopping = false;
 function stop() {
   if (stopping) return;

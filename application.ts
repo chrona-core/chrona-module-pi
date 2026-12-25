@@ -287,9 +287,8 @@ export function createPiApplication({ data, options, createProvider, call }: App
     return parsed;
   }
   async function activate(values?: Record<string, unknown>) { await registration.activate(values); return {}; }
-  async function refreshSettings() { await registration.refresh(); }
   async function stop() { previews.stop(); await operations.stop(); }
-  return { handle, activate, refreshSettings, stop };
+  return { handle, activate, stop };
 }
 
 /** Never return parser values, backend exception strings, credentials or private request bodies. */
