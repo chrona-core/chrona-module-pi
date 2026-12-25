@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from
 import { join } from "node:path";
 import fc from "fast-check";
 import { createConfiguration, THINKING_LEVELS } from "./configuration";
-import { settingsConfig } from "./settings.config";
+const settingsConfig = (await Bun.file(join(process.env.CHRONA_TEST_PACKAGE ?? join(import.meta.dir, "../release/pi"), "module.json")).json()).settingsSchema;
 
 test("[PI-003] declared thinking choices match the provider and allow inheriting defaults", () => {
-  expect(settingsConfig.thinking.choices).toEqual(["", ...THINKING_LEVELS]);
+  expect(settingsConfig.thinking.schema.enum).toEqual(["", ...THINKING_LEVELS]);
 });
 
 const directories: string[] = [];
