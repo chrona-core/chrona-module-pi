@@ -268,7 +268,8 @@ index cdcc6e1..7c1c9e2 100644
 --- a/src/drivers/pi/adapter/pi-transcript.ts
 +++ b/src/drivers/pi/adapter/pi-transcript.ts
 @@ -43,5 +43,21 @@ async function filesIn(sessionDir: string, followFile?: string) {
- type Block = { id?: string; type?: string; text?: string; name?: string; arguments?: unknown };
+-type Block = { id?: string; type?: string; text?: string; name?: string; arguments?: unknown };
++type Block = { id?: string; type?: string; text?: string; thinking?: string; redacted?: boolean; name?: string; arguments?: unknown };
 -type Entry = { type?: string; timestamp?: string; message?: { role?: string; content?: (Block | null)[] | string; toolName?: string; toolCallId?: string; isError?: boolean; details?: unknown } };
 +type Entry = { type?: string; timestamp?: string; message?: { stopReason?: string; role?: string; content?: (Block | null)[] | string; toolName?: string; toolCallId?: string; isError?: boolean; details?: unknown } };
  type Redact = ReturnType<typeof transcriptRedactor>;
@@ -290,10 +291,22 @@ index cdcc6e1..7c1c9e2 100644
 +}
 +
  // Pi persists plugin-private arguments and child details. Only project fields the transcript uses.
-@@ -74,3 +90,5 @@ function items(entry: Entry, messageId: string, redact: Redact): ProviderTranscr
+@@ -74,3 +90,7 @@ function items(entry: Entry, messageId: string, redact: Redact): ProviderTranscr
++    if (block.type === "thinking" && !block.redacted && typeof block.thinking === "string" && block.thinking.trim())
++      return [{ at, kind: "text", thinking: true, text: block.thinking, messageId }];
      if (block.type === "text" && block.text?.trim()) return [{ at, kind: "text", text: block.text, messageId }];
 -    if (block.type === "toolCall" && block.name) return [{ at, kind: "tool", tool: block.name, args: JSON.stringify(block.arguments ?? {}), messageId, ...(typeof block.id === "string" && block.id ? { callId: block.id } : {}) }];
 +    if (block.type === "toolCall" && block.name) return [{ at, kind: "tool", tool: block.name,
 +      ...(message.stopReason === 'aborted' || message.stopReason === 'error'
 +        ? { toolPhase: 'interrupted' as const, args: '{}' } : { args: JSON.stringify(block.arguments ?? {}) }), messageId, ...(typeof block.id === "string" && block.id ? { callId: block.id } : {}) }];
      return [];
+@@ -98,5 +118,7 @@
+-  return items(entry, recordId, redact).map((item, index) => {
++  // Keep existing text and tool IDs stable when replaying older sessions.
++  let index = 0, thought = 0;
++  return items(entry, recordId, redact).map(item => {
+     if (item.kind === "user") return { ...item, id: `${recordId}:user` };
+-    const id = `${recordId}:${index}`;
++    const id = item.kind === "text" && item.thinking ? `${recordId}:thinking:${thought++}` : `${recordId}:${index++}`;
+     return item.kind === "tool" ? { ...item, id, args: redact(item.args, Number.MAX_SAFE_INTEGER) }
+       : { ...item, id, text: redact(item.text, Number.MAX_SAFE_INTEGER) };

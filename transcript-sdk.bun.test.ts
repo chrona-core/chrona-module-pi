@@ -20,7 +20,7 @@ test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projectio
     await mkdir(profile); await mkdir(sessions); await mkdir(hugeSessions); await mkdir(subagentSessions);
     const callId = "call_scout";
     const scoutMessages = [
-      { role: "assistant", content: [{ type: "toolCall", id: callId, name: "subagent", arguments: { agent: "scout", task: "Check the fixture", async: false } }] },
+      { role: "assistant", content: [{ type: "thinking", thinking: "Checking files" }, { type: "toolCall", id: callId, name: "subagent", arguments: { agent: "scout", task: "Check the fixture", async: false } }] },
       { role: "toolResult", toolName: "subagent", toolCallId: callId, isError: false, content: [{ type: "text", text: "Checked" }],
         details: { mode: "single", results: [{ agent: "scout", index: 0, task: "[prompt redacted]", exitCode: 0, finalOutput: "Checked", toolCalls: [{ text: "read fixture.txt" }] }] } },
     ];
@@ -92,7 +92,7 @@ test("[PI-018] [PI-025] Pi SDK preserves model output IDs and subagent projectio
     } while (cursor);
     expect(pages).toBeGreaterThan(1); expect(received).toEqual(expected);
     const subagent = { id: callId, title: "scout", execution: "provider", depth: 1, status: "completed", summary: "Checked", steps: [{ kind: "tool", text: "read fixture.txt" }] };
-    const rows = [{ kind: "tool", callId, subagent }, { kind: "result", callId, subagent }];
+    const rows = [{ kind: "text", thinking: true, text: "Checking files" }, { kind: "tool", callId, subagent }, { kind: "result", callId, subagent }];
     expect(await tool("transcript", { sessionDir: subagentSessions, limit: 30 })).toMatchObject({ result: { result: rows } });
     expect(await tool("transcript", { sessionDir: subagentSessions, limit: 30, page: true })).toMatchObject({ result: { result: { items: rows, gaps: [], nextCursor: null } } });
     expect(await tool("native", { operationId, request: { type: "fixture_identity" } })).toMatchObject({ result: { result: { response: { starts: 1 } } } });
